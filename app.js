@@ -269,6 +269,7 @@ const orderLines = (buy, buyName, stop, targets) => [{ name: "Stop", kind: "stop
 // ---- Market --------------------------------------------------------------------------------
 function marketView() {
   const m = st.market, d = st.desk;
+  if (G && !m?.indices?.length) return [h("section", { class: "empty-page" }, h("h2", {}, "Closing prices aren't in yet"), h("p", {}, "Index levels, sectors and movers arrive around 10 pm on trading days."))];
   if (!m) return [h("section", { class: "empty" }, h("h2", {}, "No prices yet"), h("p", {}, "Get today's index levels, sectors and movers."), button(st.pricing ? "Getting prices…" : "Get prices", () => newPrices(true), "main"))];
   const ix = m.indices.find(i => i.name === st.index) || m.indices[0], L = ix.levels, sector = m.sectors.find(x => x.name === st.sector);
   const names = [["r2", "Resistance 2"], ["r1", "Resistance 1"], ["p", "Middle"], ["s1", "Support 1"], ["s2", "Support 2"]], up = d.market.regime >= 1;

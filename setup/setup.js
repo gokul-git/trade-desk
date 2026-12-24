@@ -80,7 +80,7 @@ async function check() {
   said.textContent = "";
   saidAll.hidden = false;
   saidAll.className = "note" + (bad ? " strong" : "");
-  saidAll.textContent = bad ? `${bad} ${bad === 1 ? "check" : "checks"} failed. Fix ${bad === 1 ? "it" : "them"}, then test again. Don't invite anyone yet.` : "All the privacy checks passed. Now paste the same Firebase settings into your chat with Claude.";
+  saidAll.textContent = bad ? `${bad} ${bad === 1 ? "check" : "checks"} failed. Fix ${bad === 1 ? "it" : "them"}, then test again. Don't invite anyone yet.` : CLOUD ? "All the privacy checks passed, and the site is connected. You can invite people now." : "All the privacy checks passed. Now paste the same Firebase settings into your chat with Claude.";
 }
 
 const steps = [
