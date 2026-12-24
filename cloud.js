@@ -1,6 +1,6 @@
 // Google sign-in and each person's private record. Only talks to Google's Firebase.
-import * as fb from "./vendor/firebase-auth.js?v=2612241356";
-import { Trouble } from "./github.js?v=2612241356";
+import * as fb from "./vendor/firebase-auth.js?v=2612241402";
+import { Trouble } from "./github.js?v=2612241402";
 
 const SAY = {
   "auth/popup-blocked": "Chrome blocked the sign-in window. Allow pop-ups for this site, then try again.",
@@ -46,7 +46,8 @@ export class Cloud {
     } finally { clearTimeout(timer); }
     if (r.ok) return out;
     const why = out?.error?.status || "";
-    if (r.status === 404 && method === "GET" && why === "NOT_FOUND" && !/database/i.test(out.error.message || "")) return null;
+    if (r.status === 404 && method === "GET" && why === "NOT_FOUND" && !/database.*does not exist/i.test(out.error.message || "")) return null;      // nothing saved there yet
+    if (r.status === 404) throw new Trouble("other", "The storage isn't ready yet. The owner needs to create the Firestore database.");
     if (r.status === 403) throw new Trouble("denied", "This account hasn't been invited.");
     if (r.status === 401) throw new Trouble("signin", "Your sign-in has ended. Sign in again.");
     if (r.status === 409 || why === "FAILED_PRECONDITION" || why === "ABORTED") throw new Trouble("conflict", "This was changed on another phone a moment ago.");
