@@ -1,10 +1,10 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612241559";
-import { Cloud } from "./cloud.js?v=2612241559";
-import * as book from "./book.js?v=2612241559";
-import { Trouble } from "./github.js?v=2612241559";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241559";
-import { h, change, compare } from "./draw.js?v=2612241559";
+import { CLOUD } from "./config.js?v=2612241602";
+import { Cloud } from "./cloud.js?v=2612241602";
+import * as book from "./book.js?v=2612241602";
+import { Trouble } from "./github.js?v=2612241602";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241602";
+import { h, change, compare } from "./draw.js?v=2612241602";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 

@@ -1,7 +1,7 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612241559";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241559";
-import { stats } from "./book.js?v=2612241559";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, compare, dayLine, tiles, share2 } from "./draw.js?v=2612241559";
+import { Github, REPO, Trouble } from "./github.js?v=2612241602";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241602";
+import { stats } from "./book.js?v=2612241602";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, compare, dayLine, tiles, share2 } from "./draw.js?v=2612241602";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -625,8 +625,8 @@ function tick() {
   const e = document.querySelector(".wait"), w = st.wait;
   if (!e || !w) return;
   const sec = Math.round((Date.now() - w.at) / 1000);
-  e.querySelector("p span").textContent = sec > 90 ? `${sec} s, slower than usual` : `${sec} s of about 60`;
-  e.querySelector("i").style.width = Math.min(96, sec / 66 * 100) + "%";
+  e.querySelector("p span").textContent = sec > 150 ? `${sec} s, slower than usual` : `${sec} s of about 90`;
+  e.querySelector("i").style.width = Math.min(96, sec / 96 * 100) + "%";
 }
 function go(tab) {
   if (location.hash.slice(1) === tab) { st.tab = tab; draw(); scrollTo(0, 0); } else location.hash = tab;
@@ -676,7 +676,7 @@ function start() {
   setInterval(tick, 1000);
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme, split, moneyBar, moneySheet, topline, running, todo };
-    import("./guest.js?v=2612241559").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612241602").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {
