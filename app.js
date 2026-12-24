@@ -1,20 +1,24 @@
 import { Github, REPO, Trouble } from "./github.js";
 import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js";
+import { stats } from "./book.js";
 import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
 const PAYS = [["full", "Full payment"], ["later", "Pay later"], ["intraday", "Intraday"]];
-const TABS = [["market", "Market"], ["find", "Find trades"], ["trades", "My trades"], ["watch", "Watchlist"]];
+const GUEST = document.body.dataset.mode === "guest";       // the page for people you invite: same screens, their own record
+const TABS = GUEST ? [["trades", "My desk"], ["find", "Find trades"], ["market", "Market"], ["watch", "Watchlist"]] : [["market", "Market"], ["find", "Find trades"], ["trades", "My trades"], ["watch", "Watchlist"]];
+const HOME = TABS[0][0], BROKER = GUEST ? "your broker app" : "Angel One", STORE = GUEST ? "guest." : "desk.";
+let G = null;
 const KEY_PAGE = `https://github.com/settings/personal-access-tokens/new?name=Trade+desk&description=Lets+my+phone+open+the+trade+desk&target_name=${REPO.split("/")[0]}&expires_in=90&contents=read&actions=write`;
 
 // ---- what this phone remembers -------------------------------------------------------------
 const keep = {
-  get(k) { try { return JSON.parse(localStorage.getItem("desk." + k)); } catch { return null; } },
-  set(k, v) { try { v == null ? localStorage.removeItem("desk." + k) : localStorage.setItem("desk." + k, JSON.stringify(v)); } catch { /* private mode: works until the tab closes */ } },
+  get(k) { try { return JSON.parse(localStorage.getItem(STORE + k)); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(STORE + k) : localStorage.setItem(STORE + k, JSON.stringify(v)); } catch { /* private mode: works until the tab closes */ } },
 };
 const st = {
-  gh: null, desk: null, market: null, tab: "market", index: "Nifty 50", sector: null, movers: "up", trouble: null, wait: keep.get("wait"), pricing: false, loadedAt: 0,
+  gh: null, desk: null, market: null, tab: HOME, index: "Nifty 50", sector: null, movers: "up", trouble: null, wait: keep.get("wait"), pricing: false, loadedAt: 0,
   form: { amount: "", risk: "", pay: "full", ...(keep.get("form") || {}) }, times: keep.get("times") || {}, qty: {}, open: new Set(), seen: new Set(), range: 65,
 };
 
@@ -77,6 +81,7 @@ async function reload() {
 function failed(e) {
   if (!(e instanceof Trouble)) { console.error(e); e = new Trouble("other", "Something went wrong on this page. Reload it and try again."); }
   st.trouble = e;
+  if (G) { draw(); return; }
   if (e.kind === "key" || (e.kind === "missing" && !st.desk)) { st.gh = null; keep.set("key", null); }
   draw();
 }
@@ -103,6 +108,11 @@ async function newPrices(asked = false) {
 function freshen(limit) {
   if (st.gh && !st.pricing && !st.wait && document.visibilityState === "visible" && inHours(india()) && age(st.market?.made) > limit) newPrices();
 }
+
+// What a button asks for. Your own desk sends it to GitHub as words. An invited person's desk does it on the spot.
+const words = a => a.do === "find" ? `find ${a.amount} ${a.risk.replace("_", " ")}${a.pay === "later" ? " pay later" : ""}`
+  : a.do === "bought" ? `bought ${a.sym} ${a.qty} ${a.price}${a.times ? ` pay later ${a.times}x` : ""}` : a.do === "sold" ? `sold ${a.sym} ${a.qty} ${a.price}` : `${a.do} ${a.sym}`;
+function ask(a, label) { return G ? G.act(a, label) : send(words(a), a.do === "unwatch" ? "watch" : a.do, label); }
 
 // One button press: send it, follow it, show the answer. One at a time, so nothing gets lost.
 async function send(text, kind, label) {
@@ -195,7 +205,7 @@ function buySheet(pick) {
   const share = sym ? null : symbolBox("Share", "", x => { if (!cost.input.value) cost.input.value = paise(live(x).price); sum(); });
   const qty = number("Shares bought", pick?.qty ?? "", { inputmode: "numeric" }), cost = number("Price paid each", paise(pick?.price));
   const times = number("X shown in Angel One", st.times[sym] || st.desk.margins?.[sym] || "", {}, "For example 4.4");
-  let pay = st.form.pay === "later" ? "later" : "full";
+  let pay = !G && st.form.pay === "later" ? "later" : "full";
   const out = h("p", { class: "sum" }), bad = h("p", { class: "bad", role: "alert" });
   const sum = () => {
     times.box.hidden = pay !== "later";
@@ -211,10 +221,10 @@ function buySheet(pick) {
     if (wrong) { bad.textContent = wrong; return; }
     if (pay === "later") { st.times[x] = times.v; keep.set("times", st.times); }
     d.close();
-    send(`bought ${x} ${n} ${p}${pay === "later" ? ` pay later ${times.v}x` : ""}`, "bought", `Recording ${n} ${x}`);
+    ask({ do: "bought", sym: x, qty: n, price: p, times: pay === "later" ? times.v : null }, `Recording ${n} ${x}`);
   };
-  const d = dialog(sym ? `Bought ${sym}` : "Record a purchase", h("p", { class: "soft" }, "Buy in Angel One first. This only writes it down, so the engine can watch it for you."),
-    share?.box, h("div", { class: "two" }, qty.box, cost.box), choice("paid", PAYS.slice(0, 2), pay, v => { pay = v; sum(); }, "How you paid"), times.box, out, bad,
+  const d = dialog(sym ? `Bought ${sym}` : "Record a purchase", h("p", { class: "soft" }, `Buy in ${BROKER} first. This only writes it down, so the engine can watch it for you.`),
+    share?.box, h("div", { class: "two" }, qty.box, cost.box), !G && choice("paid", PAYS.slice(0, 2), pay, v => { pay = v; sum(); }, "How you paid"), times.box, out, bad,
     h("div", { class: "row" }, button("Cancel", () => d.close()), button("Record purchase", save, "main")));
   d.addEventListener("input", sum);
   sum();
@@ -235,9 +245,9 @@ function sellSheet(hold) {
     const wrong = !(Number.isInteger(n) && n > 0 && n <= hold.qty) ? `Enter a whole number up to ${hold.qty}.` : !(p > 0) ? "Enter the price you got." : now.price && (p < now.price * 0.7 || p > now.price * 1.3) ? `${hold.sym} trades near ${price(now.price)}. Check the price you typed.` : "";
     if (wrong) { bad.textContent = wrong; return; }
     d.close();
-    send(`sold ${hold.sym} ${n} ${p}`, "sold", `Recording the sale of ${n} ${hold.sym}`);
+    ask({ do: "sold", sym: hold.sym, qty: n, price: p }, `Recording the sale of ${n} ${hold.sym}`);
   };
-  const d = dialog(`Sold ${hold.sym}`, h("p", { class: "soft" }, "Sell in Angel One first. This only writes it down."), h("div", { class: "two" }, qty.box, got.box), out, bad,
+  const d = dialog(`Sold ${hold.sym}`, h("p", { class: "soft" }, `Sell in ${BROKER} first. This only writes it down.`), h("div", { class: "two" }, qty.box, got.box), out, bad,
     h("div", { class: "row" }, button("Cancel", () => d.close()), button("Record sale", save, "main")));
   d.addEventListener("input", sum);
   sum();
@@ -267,11 +277,12 @@ function marketView() {
     h("section", { class: "hero" },
       h("div", { class: "strip" }, m.indices.map(i => h("button", { type: "button", "aria-pressed": String(i === ix), onclick: () => { st.index = i.name; draw(); } }, h("span", {}, i.name), change(i.change)))),
       h("p", { class: "big" }, h("b", {}, price(ix.price)), change(ix.change)),
-      ix.line?.length > 1 && ix.today ? dayLine(ix.line, ix.prev, { width: plotWidth(false), name: ix.name }) : h("p", { class: "soft" }, `Last close, ${dayName(ix.day)}`),
+      (!ix.today || !(ix.line?.length > 1)) && h("p", { class: "soft" }, `${ix.day === india().day && !ix.today ? "Close today" : "Last close"}, ${dayName(ix.day)}`),
+      ix.line?.length > 1 && (ix.today || G) && dayLine(ix.line, ix.prev, { width: plotWidth(false), name: ix.name, base: G ? "the close before" : "yesterday's close" }),
       dayRange(ix)),
-    L && h("section", {}, h("h2", {}, `${ix.name} levels ${ix.today ? "today" : "for the last session"}`),
+    L && h("section", {}, h("h2", {}, `${ix.name} levels ${ix.today ? "today" : G ? "for the next session" : "for the last session"}`),
       ladder(names.map(([k, n]) => ({ name: n, price: L[k], note: pct(L[k] / ix.price - 1, 1) })), ix.price),
-      h("p", { class: "soft" }, "Worked out from the day before: high, low and close. Traders watch these prices, but the engine doesn't trade on them.")),
+      h("p", { class: "soft" }, `Worked out from the ${G ? "last trading day" : "day before"}: high, low and close. Traders watch these prices, but the engine doesn't trade on them.`)),
     h("section", { class: "mood" }, h("h2", {}, up ? "The engine is buying" : "The engine is waiting"), dial(d.market.breadth),
       h("p", {}, "of the busiest shares are above their 200-day average. The engine buys when that is over 50% and the Nifty 500 is above its own.")),
     h("section", {}, h("h2", {}, "Sectors"), tiles(m.sectors, st.sector, n => { st.sector = st.sector === n ? null : n; draw(); }),
@@ -299,18 +310,19 @@ function findView() {
     const v = readAmount(f.amount);
     if (!(v >= 10000)) { bad.textContent = "Enter at least ₹10,000. Charges eat smaller amounts."; amount.focus(); return; }
     if (v > 1e7) { bad.textContent = "Enter less than ₹1 crore."; return; }
-    send(`find ${v} ${f.risk.replace("_", " ")}${f.pay === "later" ? " pay later" : ""}`, "find", `Finding trades for ${rs(v)}`);
+    ask({ do: "find", amount: v, risk: f.risk, pay: f.pay }, `Finding trades for ${rs(v)}`);
   };
   riskNote();
   const form = h("form", { class: "ask", onsubmit: e => { e.preventDefault(); go(); } },
     h("label", { class: "field", for: "amount" }, h("span", {}, "Total money"), h("span", { class: "rupee" }, h("i", { "aria-hidden": "true" }, "₹"), amount), h("small", {}, "Include money already in shares you hold. A tenth is always kept back.")),
     h("div", { class: "chips" }, [30000, 50000, 100000, 300000].map(v => button(rs(v), () => { f.amount = amount.value = v.toLocaleString("en-IN"); bad.textContent = ""; save(); riskNote(); }))),
     choice("risk", RISKS, f.risk, v => { f.risk = v; save(); riskNote(); }, "Risk"), hint,
-    choice("pay", PAYS, f.pay, v => { f.pay = v; save(); draw(); }, "How you'll pay"),
+    !G && choice("pay", PAYS, f.pay, v => { f.pay = v; save(); draw(); }, "How you'll pay"),
     bad, f.pay !== "intraday" && h("button", { class: "btn main tall", type: "submit", disabled: !!st.wait }, st.wait?.kind === "find" ? "Finding trades…" : "Find trades"));
+  if (G) f.pay = "full";
   if (f.pay === "intraday") return [h("section", {}, form), intraday()];
   if (st.wait?.kind === "find") return [h("section", {}, form), h("section", { class: "scan" }, h("div", { class: "beam", "aria-hidden": "true" }, Array.from({ length: 17 }, () => h("i", {}))), h("p", {}, `Reading ${Number(d.funnel[0]?.[1] || 2500).toLocaleString("en-IN")} NSE shares, then checking live prices, charts and company numbers.`))];
-  return [h("section", {}, form), ...found()];
+  return [h("section", {}, G && G.which(), form), ...found()];
 }
 
 function intraday() {
@@ -323,8 +335,8 @@ function found() {
   const d = st.desk, old = listIsOld(d.made), n = d.picks.length;
   const title = n ? `${n} ${n === 1 ? "share" : "shares"} to buy` : d.market.regime < 1 ? "The engine is waiting" : "Nothing to buy right now";
   return [
-    h("section", { id: "found" }, h("h2", {}, title), h("p", { class: "soft" }, `Scan from ${when(d.made)}, ${d.risk.name.replace("_", " ")} risk, ${rs(d.money.total)}.`),
-      old && h("p", { class: "note" }, "This list has expired. Find trades again before you buy."), d.notes.map(t => h("p", { class: "note" }, plain(t))),
+    h("section", { id: "found" }, h("h2", {}, title), h("p", { class: "soft" }, `${G ? "List" : "Scan"} from ${when(d.made)}, ${d.risk.name.replace("_", " ")} risk, ${rs(d.money.total)}.`),
+      old && h("p", { class: "note" }, G ? "This list has expired. The next one arrives around 10 pm on trading days." : "This list has expired. Find trades again before you buy."), d.notes.map(t => h("p", { class: "note" }, plain(t))),
       !n && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
       n > 0 && st.form.pay === "later" && h("p", { class: "note" }, "Pay later doesn't raise the safe quantity, because the stop decides what you can lose. In tests, borrowing to buy 4 times as much took the worst typical fall from 25% to 77%."),
       d.picks.map(pickCard)),
@@ -347,6 +359,7 @@ function pickCard(c) {
   const d = st.desk, k = d.costs, q = live(c.sym, c), now = q.price, later = st.form.pay === "later", total = d.money.total;
   const held = d.holds.some(x => x.sym === c.sym), open = inHours(india()), oldList = listIsOld(d.made);
   const word = held ? "You hold this" : oldList ? "Old list" : now > c.limit ? "Above your limit. Don't chase it" : now <= c.stop ? "Fell through the stop. Skip it" : open ? "Buy now" : "Buy when the market opens";
+  const word2 = G && G.word(c, { held, oldList, open });
   const good = !held && !oldList && now <= c.limit && now > c.stop;
   const rows = [...c.targets.map((t, i) => ({ name: "Target " + (i + 1), price: t, note: pct(t / now - 1), kind: "goal" })), { name: "Buy up to", price: c.limit, note: "limit", kind: "buy" }, { name: "Stop-loss", price: c.stop, note: pct(c.stop / now - 1), kind: "stop" }];
   const steps = ladder(rows, now), size = () => Math.max(Math.floor(Number(field.value)) || 0, 0), pledge = () => (later ? 2 * k.pledge * (1 + k.gst) : 0);
@@ -375,7 +388,7 @@ function pickCard(c) {
   const reach = d.odds.all.reach, ok = a => a.filter(x => x[1]).length;
   return h("article", { class: "slip" },
     h("header", {}, h("div", {}, h("h3", {}, c.sym), h("p", {}, c.company + (c.sector ? `, ${c.sector}` : ""))), h("div", { class: "now" }, h("b", {}, price(now)), change(q.change))),
-    h("p", { class: "state " + (good ? "go" : "") }, word),
+    h("p", { class: "state " + (good ? "go" : "") }, word2 || word),
     more("chart-" + c.sym, "Chart", () => chartBox(c.sym, orderLines(c.limit, "Buy", c.stop, c.targets)), true),
     h("div", { class: "qty" }, h("span", {}, "Shares"), button("−", () => step(-1), "sq"), field, button("+", () => step(1), "sq")),
     later && h("div", { class: "qty" }, h("label", { for: "x-" + c.sym }, "Angel One gives", h("small", {}, "the X on the order screen")), times, h("span", { "aria-hidden": "true" }, "X")),
@@ -383,8 +396,8 @@ function pickCard(c) {
     h("p", { class: "soft" }, `How often past signals got there: target 1, ${pct(reach["0.5"], 0, false)}. Target 2, ${pct(reach["1"], 0, false)}. Target 3, ${pct(reach["2"], 0, false)}.`),
     more("tech-" + c.sym, `Chart checks: ${ok(c.tech)} of ${c.tech.length} passed`, () => checks(c.tech)),
     c.checks.length > 0 && more("co-" + c.sym, `Company checks: ${ok(c.checks)} of ${c.checks.length} passed`, () => h("div", {}, checks(c.checks), c.news.length > 0 && h("div", {}, h("h4", {}, "In the news"), h("ul", { class: "reasons" }, c.news.map(t => h("li", {}, t)))))),
-    more("how-" + c.sym, "How to buy it in Angel One", () => h("ol", { class: "steps" }, h("li", {}, `Open ${c.sym} (NSE) and tap Buy.`), h("li", {}, `Choose ${later ? "Pay Later" : "Delivery"}, and enter the number of shares.`), h("li", {}, `Choose Limit and enter ${price(c.limit)}. You usually pay the market price, never more than this.`), h("li", {}, "When it's bought, tap “I bought it” here. You'll get the stop-loss order to place."))),
-    !held && h("div", { class: "row" }, button("I bought it", () => buySheet({ sym: c.sym, qty: st.qty[c.sym] ?? c.qty, price: now }), "main tall")));
+    more("how-" + c.sym, G ? "How to buy it" : "How to buy it in Angel One", () => h("ol", { class: "steps" }, h("li", {}, `Open ${c.sym} (NSE) in ${BROKER} and tap Buy.`), h("li", {}, `Choose ${later ? "Pay Later" : "Delivery"}, and enter the number of shares.`), h("li", {}, `Choose Limit and enter ${price(c.limit)}. You usually pay the market price, never more than this.`), h("li", {}, "When it's bought, tap “I bought it” here. You'll get the stop-loss order to place."))),
+    !held && h("div", { class: "row" }, G ? G.buyButton(c, () => st.qty[c.sym] ?? c.qty, now) : button("I bought it", () => buySheet({ sym: c.sym, qty: st.qty[c.sym] ?? c.qty, price: now }), "main tall")));
 }
 const checks = list => h("ul", { class: "checks" }, list.map(([t, yes]) => h("li", { class: yes ? "yes" : "no" }, h("span", { class: "sr" }, yes ? "Passed: " : "Failed: "), plain(t))));
 
@@ -393,17 +406,22 @@ function holdNow(x) {
   const q = live(x.sym, x), hit = q.price <= x.stop || (q.today && q.low != null && q.low <= x.stop && x.opened < q.day);
   return { q, hit, sell: hit || x.sell, gain: q.price / x.entry - 1, money: x.qty * (q.price - x.entry) - x.costs };
 }
+function results(closed) {
+  const r = stats(closed), t = x => `${x.sym}, ${dayName(x.closed)}`;
+  return facts([["Finished trades", r.n], ["Won", pct(r.rate, 0, false), `${closed.filter(x => x.pnl > 0).length} of ${r.n}`], ["Result after charges", rs(r.made, true)], ["Average win", r.win == null ? "none yet" : rs(r.win, true)], ["Average loss", r.loss == null ? "none yet" : rs(r.loss)],
+    r.n > 1 && ["Best trade", rs(r.best.pnl, true), t(r.best)], r.n > 1 && ["Worst trade", rs(r.worst.pnl, true), t(r.worst)]]);
+}
+const finished = closed => h("ul", { class: "quotes" }, [...closed].reverse().map(t => h("li", {}, h("span", { class: "name" }, t.sym, h("small", {}, `${t.qty} at ${price(t.entry)}, sold at ${price(t.exit)} on ${dayName(t.closed)}`)), h("b", { class: t.pnl < 0 ? "down" : "up" }, rs(t.pnl, true)))));
 function tradesView() {
+  if (G) return G.view();
   const d = st.desk, now = d.holds.map(x => ({ x, ...holdNow(x) }));
   const inShares = now.reduce((a, r) => a + r.x.qty * r.q.price, 0), borrowed = d.money.borrowed, value = d.money.cash + inShares - borrowed, open = now.reduce((a, r) => a + r.money, 0);
-  const made = d.closed.reduce((a, t) => a + t.pnl, 0);
   return [
     h("section", { class: "hero" }, h("p", { class: "soft" }, "Your total, as recorded here"), h("p", { class: "big" }, h("b", {}, rs(value))),
       facts([["Cash", rs(d.money.cash)], ["In shares", rs(inShares)], borrowed > 0 && ["Borrowed", rs(borrowed)], now.length > 0 && ["Open result", rs(open, true), "after the charges paid so far"]])),
     h("section", {}, h("h2", {}, "Running trades"), now.length ? now.map(holdCard) : h("div", { class: "empty" }, h("p", {}, "No running trades. Buy a share from the list in Angel One, then tap “I bought it”. The engine checks it every evening and tells you when to sell.")),
       h("div", { class: "row" }, button("Record a purchase", () => buySheet(null)), !now.length && button("Find trades", () => go("find"), "main"))),
-    d.closed.length > 0 && h("section", {}, h("h2", {}, "Finished trades"), h("p", {}, "Result so far ", h("b", {}, rs(made, true)), ` from ${d.closed.length} ${d.closed.length === 1 ? "trade" : "trades"}.`),
-      h("ul", { class: "quotes" }, [...d.closed].reverse().map(t => h("li", {}, h("span", { class: "name" }, t.sym, h("small", {}, `${t.qty} at ${price(t.entry)}, sold at ${price(t.exit)} on ${dayName(t.closed)}`)), h("b", { class: t.pnl < 0 ? "down" : "up" }, rs(t.pnl, true)))))),
+    d.closed.length > 0 && h("section", {}, h("h2", {}, "Your results"), results(d.closed), more("closed", "Every finished trade", () => finished(d.closed), true)),
     d.past.length > 0 && h("section", {}, h("h2", {}, "What earlier suggestions did"), h("ul", { class: "quotes" }, [...d.past].reverse().map(([sym, day, v]) => h("li", {}, h("span", { class: "name" }, sym, h("small", {}, `suggested ${dayName(day)}`)), change(v, 1))))),
     d.paper && h("section", {}, h("h2", {}, "Practice account"), h("p", {}, "The same rule trades pretend money every evening, so you can judge it without risk."),
       facts([["Value", rs(d.paper.value)], ["Evenings so far", d.paper.nights], ["Finished trades", d.paper.trades]]),
@@ -416,11 +434,12 @@ function holdCard({ x, q, hit, sell, gain, money }) {
   const imagine = whatIf(steps, low, top, Math.min(Math.max(q.price, low), top), v => x.qty * (v - x.entry) - x.costs - charge(k, "SELL", x.qty * v) - (x.borrowed > 0 ? k.pledge * (1 + k.gst) : 0));
   return h("article", { class: "slip" },
     h("header", {}, h("div", {}, h("h3", {}, x.sym), h("p", {}, `${x.qty} ${x.qty === 1 ? "share" : "shares"} since ${dayName(x.opened)}`)), h("div", { class: "now" }, h("b", { class: money < 0 ? "down" : "up" }, rs(money, true)), change(gain, 1))),
-    h("p", { class: "state " + (sell ? "act" : "") }, hit ? `The stop at ${price(x.stop)} was reached. Check in Angel One that your stop-loss order sold it. If not, sell now.` : x.sell ? plain(x.say).replace(/^SELL/, "Sell") : "Hold. No reason to sell yet."),
+    h("p", { class: "state " + (sell ? "act" : "") }, hit ? `The stop at ${price(x.stop)} was reached. Check in ${BROKER} that your stop-loss order sold it. If not, sell now.` : x.sell || !/^hold/i.test(x.say) ? plain(x.say).replace(/^SELL/, "Sell") : "Hold. No reason to sell yet."),
     steps, imagine,
+    x.raised && h("p", { class: "note" }, `Your stop-loss has moved up to ${price(x.stop)}. Update the order in ${BROKER} too.`),
     x.borrowed > 0 && facts([["Borrowed", rs(x.borrowed), `costs ₹${(x.borrowed * st.desk.costs.loan).toFixed(2)} a day`]]),
     more("hold-" + x.sym, "Chart", () => chartBox(x.sym, orderLines(x.entry, "Paid", x.stop, x.targets)), true),
-    h("div", { class: "row" }, button("I sold it", () => sellSheet(x), sell ? "main tall" : "tall")));
+    h("div", { class: "row" }, G ? G.sellButton(x, sell) : button("I sold it", () => sellSheet(x), sell ? "main tall" : "tall")));
 }
 
 // ---- Watchlist -----------------------------------------------------------------------------
@@ -430,7 +449,7 @@ function watchView() {
     e.preventDefault();
     const x = box.v;
     bad.textContent = !x ? "Choose the share from the list as you type." : d.watch.includes(x) ? `${x} is already here.` : d.watch.length >= 20 ? "Twenty is the most. Remove one first." : "";
-    if (!bad.textContent) send(`watch ${x}`, "watch", `Adding ${x}`);
+    if (!bad.textContent) ask({ do: "watch", sym: x }, `Adding ${x}`);
   };
   return [
     h("section", {}, h("form", { onsubmit: add }, box.box, bad, h("div", { class: "row" }, h("button", { class: "btn main", type: "submit", disabled: !!st.wait }, "Add to watchlist")))),
@@ -438,7 +457,7 @@ function watchView() {
       const q = live(x);
       return h("article", { class: "follow" }, h("header", {}, h("h3", {}, x), h("div", { class: "now" }, h("b", {}, price(q.price)), change(q.change))),
         q.today ? dayRange(q) : h("p", { class: "soft" }, "Last close"),
-        more("watch-" + x, "Chart", () => h("div", {}, chartBox(x, []), h("div", { class: "row" }, button(`Remove ${x}`, () => send(`unwatch ${x}`, "watch", `Removing ${x}`))))));
+        more("watch-" + x, "Chart", () => h("div", {}, chartBox(x, []), h("div", { class: "row" }, button(`Remove ${x}`, () => ask({ do: "unwatch", sym: x }, `Removing ${x}`))))));
     }) : h("p", {}, "Add shares to see their price and chart here. Following a share doesn't make the engine buy it.")),
     d.near.length > 0 && h("section", {}, h("h2", {}, "The engine is watching"), h("p", { class: "soft" }, "Strong shares that need one more dip to join the buy list."), nearList()),
   ];
@@ -470,13 +489,14 @@ function lockView() {
       h("li", {}, "Under Permissions, check that Contents says Read-only and Actions says Read and write. Tap ", h("b", {}, "Generate token"), " and copy the key."),
       h("li", {}, "Come back and paste it here.")),
     h("form", { onsubmit: open }, h("label", { class: "field", for: "key" }, h("span", {}, "Your key"), input), bad, go1),
+    h("p", { class: "soft" }, "Were you invited? ", h("a", { href: "join/" }, "Sign in with Google instead"), "."),
     h("p", { class: "soft" }, "The key stays in this browser and is sent only to GitHub. It can read your trade desk and press its buttons. It can't place an order or reach your Angel One account. Don't use it on a shared phone."));
 }
 function theme(v) { v === "auto" ? delete document.documentElement.dataset.theme : document.documentElement.dataset.theme = v; }
 function settings() {
   const d = dialog("Settings", choice("theme", [["auto", "Same as phone"], ["light", "Light"], ["dark", "Dark"]], keep.get("theme") || "auto", v => { keep.set("theme", v); theme(v); }, "Colours"), h("p", {}, "This phone holds a key to your private repository."), facts([["Engine's last scan", when(st.desk.made)], ["Last prices", st.market ? when(st.market.made) : "none yet"]]),
     h("p", { class: "soft" }, "While the market is open, prices refresh when you open this page, every 10 minutes while you keep it open, and when you tap refresh."),
-    h("div", { class: "row" }, h("a", { class: "btn", href: `https://github.com/${REPO}`, target: "_blank", rel: "noopener noreferrer" }, "Open repository"), button("Remove key from this phone", () => { d.close(); forget(); })),
+    h("div", { class: "row" }, h("a", { class: "btn", href: `https://github.com/${REPO}`, target: "_blank", rel: "noopener noreferrer" }, "Open repository"), h("a", { class: "btn", href: "join/" }, "Invite friends and family"), button("Remove key from this phone", () => { d.close(); forget(); })),
     h("div", { class: "row" }, button("Done", () => d.close(), "main")));
 }
 function forget() {
@@ -488,6 +508,7 @@ function forget() {
 // ---- the frame -----------------------------------------------------------------------------
 function status() {
   const m = st.market, open = inHours(india());
+  if (G) return G.status();
   if (st.pricing) return "Getting prices…";
   if (!m) return "No prices yet";
   if (open && !m.today) return "No trading today, or prices are late";
@@ -495,8 +516,8 @@ function status() {
 }
 function topBar() {
   return h("header", { class: "top" }, h("div", {}, h("h1", {}, "Trade desk"), h("p", { role: "status" }, status())),
-    h("button", { type: "button", class: "round" + (st.pricing ? " busy" : ""), "aria-label": "Refresh prices", disabled: st.pricing, onclick: () => { reload(); newPrices(true); } }, icon("refresh")),
-    h("button", { type: "button", class: "round", "aria-label": "Settings", onclick: settings }, icon("gear")));
+    h("button", { type: "button", class: "round" + (st.pricing ? " busy" : ""), "aria-label": G ? "Refresh" : "Refresh prices", disabled: st.pricing, onclick: () => { if (G) return G.refresh(); reload(); newPrices(true); } }, icon("refresh")),
+    h("button", { type: "button", class: "round", "aria-label": "Settings", onclick: () => (G ? G.settings() : settings()) }, icon("gear")));
 }
 function drawTop() { document.querySelector(".top")?.replaceWith(topBar()); }
 function waitBar() {
@@ -517,7 +538,8 @@ const VIEWS = { market: marketView, find: findView, trades: tradesView, watch: w
 
 let later = false;
 function draw() {
-  if (!st.gh) { app.replaceChildren(lockView()); return; }
+  if (GUEST && !st.desk) { app.replaceChildren(G ? G.door() : h("p", { class: "boot" }, "Opening…")); return; }
+  if (!GUEST && !st.gh) { app.replaceChildren(lockView()); return; }
   if (!st.desk) { app.replaceChildren(topBar(), h("main", {}, st.trouble ? trouble() : h("p", { class: "boot" }, "Opening your desk…"))); return; }
   const typing = document.activeElement;
   if (typing && app.contains(typing) && typing.matches("input[type=text]") && app.dataset.tab === st.tab) {      // never pull the keyboard away
@@ -537,13 +559,13 @@ function swapWait() { document.querySelector(".wait")?.remove(); const w = waitB
 function trouble() {
   const t = st.trouble;
   return h("div", { class: "note strong", role: "alert" }, h("p", {}, t.message), h("div", { class: "row" }, t.link?.startsWith("https://github.com/") && h("a", { class: "btn", href: t.link, target: "_blank", rel: "noopener noreferrer" }, "See what happened"),
-    t.kind === "access" || t.kind === "missing" ? button("Use a new key", forget) : button("Try again", () => { st.trouble = null; draw(); reload(); })));
+    t.kind === "access" || t.kind === "missing" ? button("Use a new key", forget) : button("Try again", () => { st.trouble = null; draw(); G ? G.refresh() : reload(); })));
 }
 
 function start() {
   if (window.top !== window.self) { app.replaceChildren(h("p", { class: "boot" }, "Open this page on its own.")); return; }
   theme(keep.get("theme") || "auto");
-  const key = keep.get("key"), last = keep.get("last"), hash = () => (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "market");
+  const key = GUEST ? null : keep.get("key"), last = GUEST ? null : keep.get("last"), hash = () => (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : HOME);
   if (key) st.gh = new Github(key);
   if (key && last?.desk?.version === 1) { st.desk = last.desk; st.market = last.market; }
   st.tab = hash();
@@ -552,9 +574,14 @@ function start() {
   app.addEventListener("focusout", () => setTimeout(() => { if (later) draw(); }, 150));
   let w = innerWidth;
   addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; draw(); } });
-  document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible" && st.gh && Date.now() - st.loadedAt > 60000) { await reload(); freshen(5); } });
-  setInterval(() => { if (!st.gh || !st.desk) return; if (!st.pricing && document.activeElement?.closest?.(".top") == null) drawTop(); freshen(10); }, 60000);
+  document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible" && (st.gh || G) && Date.now() - st.loadedAt > 60000) { if (G) return G.refresh(true); await reload(); freshen(5); } });
+  setInterval(() => { if ((!st.gh && !G) || !st.desk) return; if (!st.pricing && document.activeElement?.closest?.(".top") == null) drawTop(); freshen(10); }, 60000);
   setInterval(tick, 1000);
+  if (GUEST) {
+    const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme };
+    import("./guest.js").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    return;
+  }
   if (st.gh) {
     if (st.wait && Date.now() - st.wait.at < 10 * 60000) finish(st.wait);           // the page was closed while a request ran
     else { st.wait = null; keep.set("wait", null); }

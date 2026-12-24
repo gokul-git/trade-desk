@@ -163,13 +163,13 @@ export function candles(ch, { width = 320, bars = 65, live, lines = [], name = "
 }
 
 // Today's line for an index, across the whole trading day, with yesterday's close as the baseline.
-export function dayLine(points, prev, { width = 320, name = "" } = {}) {
+export function dayLine(points, prev, { width = 320, name = "", base = "yesterday's close" } = {}) {
   const W = Math.max(width, 240), H = 132, GUT = 50, inner = W - GUT, BOT = 18, vals = points.map(p => p[1]);
   let lo = Math.min(...vals, prev), hi = Math.max(...vals, prev);
   const pad = (hi - lo || 1) * 0.08; lo -= pad; hi += pad;
   const x = m => Math.min(Math.max(m, 0), 375) / 375 * inner, y = v => 4 + (hi - v) / (hi - lo) * (H - 4 - BOT);
   const last = points.at(-1), up = last[1] >= prev;
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "plot", role: "img", "aria-label": `${name} today, now ${price(last[1])}, yesterday's close ${price(prev)}` });
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "plot", role: "img", "aria-label": `${name} today, now ${price(last[1])}, ${base} ${price(prev)}` });
   for (const [m, t] of [[45, "10 am"], [165, "12 pm"], [285, "2 pm"]]) svg.append(s("line", { class: "grid", x1: x(m), x2: x(m), y1: 0, y2: H - BOT }), s("text", { class: "ax mid", x: x(m), y: H - 4 }, t));
   const d = points.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join("");
   svg.append(s("path", { class: "area " + (up ? "up" : "down"), d: `${d}L${x(last[0]).toFixed(1)} ${y(prev).toFixed(1)}L${x(points[0][0]).toFixed(1)} ${y(prev).toFixed(1)}Z` }));
@@ -177,7 +177,7 @@ export function dayLine(points, prev, { width = 320, name = "" } = {}) {
   svg.append(s("path", { class: "trace " + (up ? "up" : "down"), d }), s("circle", { class: "dot " + (up ? "up" : "down"), cx: x(last[0]), cy: y(last[1]), r: 4 }));
   if (Math.abs(y(last[1]) - y(prev)) > 13) svg.append(s("text", { class: "ax strong", x: inner + 5, y: y(last[1]) + 4 }, short(last[1])));
   const read = h("p", { class: "read" });
-  const show = i => { const p = points[i ?? points.length - 1]; read.replaceChildren(h("span", {}, clock(p[0] + 555)), h("span", {}, h("b", {}, price(p[1]))), h("span", {}, pct(p[1] / prev - 1, 2), " from yesterday's close")); };
+  const show = i => { const p = points[i ?? points.length - 1]; read.replaceChildren(h("span", {}, clock(p[0] + 555)), h("span", {}, h("b", {}, price(p[1]))), h("span", {}, pct(p[1] / prev - 1, 2), ` from ${base}`)); };
   show(null);
   touch(svg, W, H - BOT, px => { let b = 0; points.forEach((p, i) => { if (Math.abs(x(p[0]) - px) < Math.abs(x(points[b][0]) - px)) b = i; }); return { i: b, x: x(points[b][0]) }; }, show);
   return h("div", { class: "chart" }, svg, read);
@@ -197,4 +197,25 @@ export function share2(up, down) {
   const a = h("span", { class: "up" }), b = h("span", { class: "down" });
   a.style.flexGrow = up || 0.01; b.style.flexGrow = down || 0.01;
   return h("div", { class: "split", role: "img", "aria-label": `${up} rising, ${down} falling` }, a, b);
+}
+
+// Your value against the index, both starting level.
+export function compare(points, { width = 320 } = {}) {
+  const W = Math.max(width, 240), H = 160, GUT = 58, inner = W - GUT, BOT = 18, n = points.length, all = points.flatMap(p => [p.you, p.nifty]);
+  let lo = Math.min(...all, 100), hi = Math.max(...all, 100);
+  const pad = Math.max((hi - lo) * 0.1, 0.4); lo -= pad; hi += pad;
+  const x = i => (n === 1 ? 0 : i / (n - 1) * (inner - 6)) + 2, y = v => 6 + (hi - v) / (hi - lo) * (H - 6 - BOT), last = points[n - 1];
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "plot versus", role: "img", "aria-label": `Since ${dayName(points[0].d)}: you ${pct(last.you / 100 - 1)}, Nifty 500 ${pct(last.nifty / 100 - 1)}` });
+  svg.append(s("line", { class: "base", x1: 0, x2: inner, y1: y(100), y2: y(100) }));
+  const line = k => points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join("");
+  svg.append(s("path", { class: "nifty", d: line("nifty") }), s("path", { class: "you", d: line("you") }), s("circle", { class: "you-dot", cx: x(n - 1), cy: y(last.you), r: 4 }));
+  let a = y(last.you) + 4, b = y(last.nifty) + 4;
+  if (Math.abs(a - b) < 15) { const m = (a + b) / 2, up = a <= b ? 1 : -1; a = m - up * 7.5; b = m + up * 7.5; }
+  svg.append(s("text", { class: "ax strong", x: inner + 5, y: a }, "You"), s("text", { class: "ax", x: inner + 5, y: b }, "Nifty 500"));
+  svg.append(s("text", { class: "ax", x: 0, y: H - 4 }, dayName(points[0].d)), s("text", { class: "ax end", x: inner, y: H - 4 }, dayName(last.d)));
+  const read = h("p", { class: "read" });
+  const show = i => { const p = points[i ?? n - 1]; read.replaceChildren(h("span", {}, dayName(p.d)), h("span", {}, "You ", h("b", {}, `${rs(p.total)} (${pct(p.you / 100 - 1)})`)), h("span", {}, "Nifty 500 ", h("b", {}, pct(p.nifty / 100 - 1)))); };
+  show(null);
+  touch(svg, W, H - BOT, px => { const i = Math.min(Math.max(Math.round((px - 2) / (inner - 6) * (n - 1)), 0), n - 1); return { i, x: x(i) }; }, show);
+  return h("div", { class: "chart" }, svg, read);
 }

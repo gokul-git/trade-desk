@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Signed in with a real Google account
+    function google() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com' && request.auth.token.email_verified == true;
+    }
+    function owner() {
+      return google() && request.auth.token.email.lower() == 'OWNER_EMAIL';
+    }
+    // The owner, or someone whose email the owner added
+    function invited() {
+      return owner() || (google() && exists(/databases/$(db)/documents/invites/$(request.auth.token.email.lower())));
+    }
+    // The trading engine's own sign-in
+    function engine() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password' && request.auth.token.email == 'engine@example.com';
+    }
+    function mine(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // The evening list and prices: invited people read, only the engine writes
+    match /shared/{name} {
+      allow get: if invited();
+      allow create, update: if engine();
+    }
+    match /prices/{share} {
+      allow get: if invited();
+      allow create, update: if engine();
+    }
+    // Who may come in: only the owner sees or changes this
+    match /invites/{email} {
+      allow get, list, create, update, delete: if owner();
+    }
+    // One private record per person. Nobody else can open it from the website, not even the owner.
+    match /books/{uid} {
+      allow get: if mine(uid) && invited();
+      allow create, update: if mine(uid) && invited() && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string && request.resource.data.data.size() < 400000;
+      allow delete: if mine(uid);
+    }
+  }
+}
