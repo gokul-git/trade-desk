@@ -1,6 +1,6 @@
 // One person's money: what to buy, what is held, and how it's going. Pure sums, no screen and no internet.
 // The rules are the engine's own (risk.py, desk.py, fills.py). Tests run both on the same days and compare.
-import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241440";
+import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241559";
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 export const YEAR = 252;
@@ -9,7 +9,7 @@ export const YEAR = 252;
 export function profile(level, total, reserve) {
   const n = Math.max(3, Math.min(level.most, Math.floor(total * level.exposure / 10000)));
   const k = n >= level.most ? 1 : level.most / n;
-  return { ...level, most: n >= level.most ? level.most : n, weight: k === 1 ? level.weight : Math.min(level.weight * k, 0.34), per_trade: k === 1 ? level.per_trade : Math.min(level.per_trade * k, 0.045), exposure: Math.min(level.exposure, 1 - reserve) };
+  return { ...level, most: n >= level.most ? level.most : n, weight: 1, per_trade: k === 1 ? level.per_trade : Math.min(level.per_trade * k, 0.045), exposure: Math.min(level.exposure, 1 - reserve) };
 }
 
 export function size({ total, fall, cash, invested, open, price, stop, p, day = 0, month = 0, regime = 1, turnover = 0, least = 0 }) {
@@ -55,8 +55,8 @@ export function whyNot(sym, why, list, acct, risk, k) {
   const c = list.good.find(x => x.sym === sym), total = value(acct).total, p = profile(list.levels[risk], total, list.rules.reserve), name = risk.replace("_", " ");
   if (!c) return null;
   if (why !== "too small for one share") return { price: c.price };
-  const most = total * p.weight, lose = total * p.per_trade, drop = c.price - c.stop, lines = [`One share costs about ${rs(c.price)}, and you can't buy part of a share.`];
-  if (most < c.price) lines.push(`With ${rs(total)} at ${name} risk, at most ${rs(most)} goes into one share, so a single bad one can't hurt you much.`);
+  const free = Math.max(acct.cash - acct.orders.filter(o => o.do === "buy").reduce((t, o) => t + o.qty * o.limit, 0) - list.rules.reserve * total, 0), lose = total * p.per_trade, drop = c.price - c.stop, lines = [`One share costs about ${rs(c.price)}, and you can't buy part of a share.`];
+  if (free < c.price) lines.push(`Your balance to trade is ${rs(free)}.`);
   else if (lose < drop) lines.push(`It could lose ${rs(drop)} at its stop-loss. With ${rs(total)} at ${name} risk, one trade may lose about ${rs(lose)}.`);
   else lines.push("Your other shares and orders leave too little free money for it.");
   for (let t = Math.ceil((total + 1) / 5000) * 5000; t <= 1000000; t += 5000) {

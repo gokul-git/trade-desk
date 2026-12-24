@@ -1,9 +1,9 @@
 // Walks the owner through Firebase once, then tests the real project. Nothing typed here leaves this
 // browser, except the sign-in and the test requests that go to the owner's own Firebase project.
-import { h } from "../draw.js?v=2612241440";
-import { Cloud } from "../cloud.js?v=2612241440";
-import { CLOUD } from "../config.js?v=2612241440";
-import { REPO } from "../github.js?v=2612241440";
+import { h } from "../draw.js?v=2612241559";
+import { Cloud } from "../cloud.js?v=2612241559";
+import { CLOUD } from "../config.js?v=2612241559";
+import { REPO } from "../github.js?v=2612241559";
 
 const app = document.getElementById("app"), link = (href, text) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 const rules = await fetch("rules.txt", { cache: "no-store" }).then(r => (r.ok ? r.text() : "")).catch(() => "");

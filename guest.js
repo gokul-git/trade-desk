@@ -1,10 +1,10 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612241440";
-import { Cloud } from "./cloud.js?v=2612241440";
-import * as book from "./book.js?v=2612241440";
-import { Trouble } from "./github.js?v=2612241440";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241440";
-import { h, change, compare } from "./draw.js?v=2612241440";
+import { CLOUD } from "./config.js?v=2612241559";
+import { Cloud } from "./cloud.js?v=2612241559";
+import * as book from "./book.js?v=2612241559";
+import { Trouble } from "./github.js?v=2612241559";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241559";
+import { h, change, compare } from "./draw.js?v=2612241559";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 
@@ -71,7 +71,7 @@ export function guest(kit) {
     for (const s of Object.keys(me.prices)) { const q = close(s); quotes[s] = { price: q.price, prev: q.prev, change: q.prev ? q.price / q.prev - 1 : null, day: q.day, today: false }; }
     st.market = { ...L.prices, made: L.made, today: false, quotes, indices: L.prices.indices.map(i => ({ ...i, today: false })), sectors: L.prices.sectors.map(i => ({ ...i, today: false })) };
     st.desk = {
-      version: 1, made: L.made, signals: L.signals, market: L.market, money: { total: v.total, cash: a.cash, shares: v.shares, borrowed: 0, reserve: L.rules.reserve },
+      version: 1, made: L.made, signals: L.signals, market: L.market, money: { total: v.total, cash: a.cash, shares: v.shares, borrowed: 0, tied: waiting(a), reserve: L.rules.reserve },
       risk: { name: d.risk, per_trade: r.profile.per_trade, most: r.profile.most, weight: r.profile.weight, widest_stop: L.rules.widest_stop }, levels: L.levels, costs: costs(),
       picks: r.picks, passed: r.passed.map(([x, why]) => [x, why, book.whyNot(x, why, L, a, d.risk, costs())]), cautions: L.cautions, near: L.near, funnel: L.funnel, notes: L.notes, odds: L.odds, past: [], paper: null, margins: {}, watch: d.watch, symbols: L.symbols, charts: me.prices,
       closed: a.closed, holds: a.holds.map(x => ({
@@ -103,6 +103,13 @@ export function guest(kit) {
     } finally { me.busy = false; draw(); }
   }
 
+  const waiting = a => a.orders.filter(o => o.do === "buy").reduce((t, o) => t + o.qty * o.limit, 0);
+  function setCash(a, cash) {
+    if (cash < waiting(a)) return `${rs(waiting(a))} is set aside for orders that are waiting. Cancel them first, or take out less.`;
+    const total = book.value(a).shares + cash;
+    if (total < 10000) return "The portfolio needs at least ₹10,000. Charges eat smaller amounts.";
+    book.setTotal(a, total);
+  }
   async function act(a) {
     const box = acct(), today = india().day;
     if (a.do === "find") {
@@ -113,20 +120,22 @@ export function guest(kit) {
       let ok = false;
       try {
         ok = await change_(() => {
-          const v = book.value(box), tied = box.orders.filter(o => o.do === "buy").reduce((t, o) => t + o.qty * o.limit, 0);
-          if (a.amount < v.shares + tied) return `You already have ${rs(v.shares + tied)} in shares and waiting orders. Enter at least that much.`;
-          if (Math.abs(a.amount - v.total) >= 1) book.setTotal(box, a.amount);
+          const no = a.cash != null && setCash(box, a.cash);
+          if (no) return no;
           me.data.risk = a.risk;
         });
         if (ok) await shown;
       } finally { st.finding = false; }
-      if (ok) { st.qty = {}; st.form.amount = ""; }
+      if (ok) { st.qty = {}; st.form.add = ""; }
       draw();
       if (ok) {
         document.getElementById("found")?.scrollIntoView({ block: "start" });
         const n = st.desk.picks.length;
-        say(n ? `Done. ${n} ${n === 1 ? "share fits" : "shares fit"} your ${rs(a.amount)} at ${a.risk.replace("_", " ")} risk.` : `Done. Nothing on the list fits your ${rs(a.amount)} right now.`);
+        const total = rs(st.desk.money.total);
+        say(n ? `Done. ${n} ${n === 1 ? "share fits" : "shares fit"} your ${total} portfolio at ${a.risk.replace("_", " ")} risk.` : `Done. Nothing on the list fits your ${total} portfolio right now.`);
       }
+    } else if (a.do === "cash") {
+      if (await change_(() => setCash(box, a.cash))) { st.form.add = ""; draw(); say("Your portfolio money is updated."); }
     } else if (a.do === "watch" || a.do === "unwatch") {
       if (await change_(() => { me.data.watch = a.do === "watch" ? [...me.data.watch, a.sym] : me.data.watch.filter(x => x !== a.sym); }, [a.sym])) say(`${a.sym} is ${a.do === "watch" ? "on" : "off"} your watchlist.`);
     } else if (a.do === "bought") {
@@ -168,7 +177,7 @@ export function guest(kit) {
 
   // ---- pieces the shared screens ask for ----
   const which = () => choice("mode", [["practice", "Practice money"], ["real", "Real trades"]], me.data.mode, v => (v === "real" && !me.data.real ? (draw(), goReal()) : swap(v)), "Account", true);
-  async function swap(v) { if (await change_(() => { me.data.mode = v; })) { st.qty = {}; st.form.amount = ""; draw(); } }
+  async function swap(v) { if (await change_(() => { me.data.mode = v; })) { st.qty = {}; st.form.add = ""; draw(); } }
   function goReal() {
     const amount = number("Total money for shares", "", { inputmode: "numeric", placeholder: "50,000" }), ok = h("input", { type: "checkbox", id: "sure" }), bad = h("p", { class: "bad", role: "alert" }), o = me.list.odds.recent;
     const d = dialog("Track real trades", h("p", {}, `You buy and sell in your own broker app, then record it here. Since 2025 only ${pct(o.win, 0, false)} of this rule's signals made money, so practise first if you're new.`), amount.box,
@@ -178,7 +187,7 @@ export function guest(kit) {
         bad.textContent = !(v >= 10000) ? "Enter at least ₹10,000. Charges eat smaller amounts." : v > 1e7 ? "Enter less than ₹1 crore." : !ok.checked ? "Tick the box to go on." : "";
         if (bad.textContent) return;
         d.close();
-        if (await change_(() => { me.data.real = book.open("real", v, me.list.signals); me.data.mode = "real"; })) { st.qty = {}; st.form.amount = ""; draw(); }
+        if (await change_(() => { me.data.real = book.open("real", v, me.list.signals); me.data.mode = "real"; })) { st.qty = {}; st.form.add = ""; draw(); }
       }, "main")));
   }
   function word(c, { held, oldList, open }) {
@@ -195,13 +204,12 @@ export function guest(kit) {
 
   // ---- My desk ----
   function view() {
-    const d = st.desk, a = acct(), v = book.value(a), line = book.versus(a, me.list.index), must = d.holds.filter(x => x.sell), wait = a.orders.filter(o => o.do === "buy"), n = me.news, soon = !line;
-    const fresh = d.picks.length && !listIsOld(d.made);
+    const d = st.desk, a = acct(), v = book.value(a), line = book.versus(a, me.list.index), now = d.holds.map(x => ({ x, ...kit.holdNow(x) })), must = d.holds.filter(x => x.sell), wait = a.orders.filter(o => o.do === "buy"), n = me.news;
+    const fresh = d.picks.length && !listIsOld(d.made), before = v.total / (1 + v.gain);
     return [
-      h("section", { class: "hero" }, which(), h("p", { class: "big" }, h("b", {}, rs(v.total)), change(v.gain, 1)),
-        h("p", { class: "soft" }, `${practice() ? "Practice money" : "Your total"}, since ${dayName(a.started)}`),
-        line && compare(line, { width: kit.plotWidth(false) }), soon && h("p", { class: "soft" }, "Your chart starts after the next trading day."),
-        facts([["Cash", rs(a.cash)], ["In shares", rs(v.shares)]])),
+      h("section", { class: "hero" }, which(), kit.topline({ total: v.total, today: v.total - v.total / (1 + v.day), day: a.hist.length > 1 && dayName(me.list.signals), paid: before, result: v.total - before, base: `Since ${dayName(a.started)}` }),
+        line ? compare(line, { width: kit.plotWidth(false) }) : h("p", { class: "soft" }, "Your chart starts after the next trading day.")),
+      h("section", { class: "pot" }, kit.moneyBar(), h("div", { class: "row" }, button("Add or take out money", kit.moneySheet), button(`Find trades for ${rs(kit.split().free)}`, () => go("find"), "main"))),
       h("section", {}, h("h2", {}, "To do"), must.length ? h("ul", { class: "todo" }, must.map(x => h("li", { class: "act" }, h("b", {}, x.sym), " ", x.say))) : null,
         fresh ? h("ul", { class: "todo" }, h("li", {}, `${d.picks.length} ${d.picks.length === 1 ? "share" : "shares"} on the current buy list. `, h("button", { type: "button", class: "link", onclick: () => go("find") }, "Look at the list"))) : null,
         !must.length && !fresh && h("p", {}, "Nothing to do today.")),
@@ -209,7 +217,7 @@ export function guest(kit) {
         n.change != null && h("p", {}, "Your account moved ", change(n.change, 1), "."),
         n.events.length ? h("ul", { class: "reasons" }, n.events.map(e => h("li", {}, h("small", {}, dayName(e.day)), " ", e.text))) : h("p", { class: "soft" }, "No buys, sells or stop-losses.")),
       wait.length > 0 && h("section", {}, h("h2", {}, "Waiting to be bought"), h("ul", { class: "quotes" }, wait.map(o => h("li", {}, h("span", { class: "name" }, o.sym, h("small", {}, `${o.qty} at ${price(o.limit)} or less, ${o.how === "close" ? `at the close on ${dayName(o.from)}` : "at the next market open"}`)), button("Cancel", () => cancel(o)))))),
-      h("section", {}, h("h2", {}, "Running trades"), d.holds.length ? d.holds.map(x => kit.holdCard({ x, ...kit.holdNow(x) })) : h("div", { class: "empty" }, h("p", {}, practice() ? "No shares yet. Pick one from the buy list and place a practice order." : "No shares yet. Buy one in your broker app, then record it here."), button("Find trades", () => go("find"), "main")),
+      kit.running(now, h("div", { class: "empty" }, h("p", {}, practice() ? "No shares yet. Pick one from the buy list and place a practice order." : "No shares yet. Buy one in your broker app, then record it here."), button("Find trades", () => go("find"), "main")),
         !practice() && h("div", { class: "row" }, button("Record a purchase", () => buySheet(null)))),
       h("section", {}, h("h2", {}, "Your results"), a.closed.length ? [kit.results(a.closed), more("closed-" + a.kind, "Every finished trade", () => kit.finished(a.closed), true)] : h("p", { class: "soft" }, "Win rate and averages appear after your first finished trade.")),
       h("p", { class: "soft foot" }, "This shows what a tested rule says. It isn't personal advice, and past results don't promise future ones."),
@@ -282,7 +290,7 @@ export function guest(kit) {
       const v = readAmount(amount.input.value);
       if (!(v >= 10000 && v <= 1e7)) { bad.textContent = "Enter between ₹10,000 and ₹1 crore."; return; }
       d.close();
-      if (await change_(() => { me.data[kind] = book.open(kind, v, me.list.signals); })) { st.qty = {}; st.form.amount = ""; draw(); }
+      if (await change_(() => { me.data[kind] = book.open(kind, v, me.list.signals); })) { st.qty = {}; st.form.add = ""; draw(); }
     }, "main")));
   }
   function wipe() {

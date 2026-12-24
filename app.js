@@ -1,13 +1,13 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612241440";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241440";
-import { stats } from "./book.js?v=2612241440";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241440";
+import { Github, REPO, Trouble } from "./github.js?v=2612241559";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241559";
+import { stats } from "./book.js?v=2612241559";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, compare, dayLine, tiles, share2 } from "./draw.js?v=2612241559";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
 const PAYS = [["full", "Full payment"], ["later", "Pay later"], ["intraday", "Intraday"]];
 const GUEST = document.body.dataset.mode === "guest";       // the page for people you invite: same screens, their own record
-const TABS = GUEST ? [["trades", "My desk"], ["find", "Find trades"], ["market", "Market"], ["watch", "Watchlist"]] : [["market", "Market"], ["find", "Find trades"], ["trades", "My trades"], ["watch", "Watchlist"]];
+const TABS = [["trades", "Portfolio"], ["find", "Find trades"], ["market", "Market"], ["watch", "Watchlist"]];
 const HOME = TABS[0][0], BROKER = GUEST ? "your broker app" : "Angel One", STORE = GUEST ? "guest." : "desk.";
 let G = null;
 const KEY_PAGE = `https://github.com/settings/personal-access-tokens/new?name=Trade+desk&description=Lets+my+phone+open+the+trade+desk&target_name=${REPO.split("/")[0]}&expires_in=90&contents=read&actions=write`;
@@ -19,12 +19,12 @@ const keep = {
 };
 const st = {
   gh: null, desk: null, market: null, tab: HOME, index: "Nifty 50", sector: null, movers: "up", trouble: null, wait: keep.get("wait"), pricing: false, loadedAt: 0,
-  form: { amount: "", risk: "", pay: "full", ...(keep.get("form") || {}) }, times: keep.get("times") || {}, qty: {}, open: new Set(), seen: new Set(), range: 65,
+  form: { add: "", risk: "", pay: "full", hold: "rule", ...(keep.get("form") || {}), add: "" }, times: keep.get("times") || {}, qty: {}, open: new Set(), seen: new Set(), range: 65,
 };
 
 // ---- small pieces --------------------------------------------------------------------------
 const ICON = {
-  market: "M4 19V11M10 19V5M16 19V13M22 19V8", find: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 21 21", trades: "M5 4h14v17l-3.5-2-3.5 2-3.5-2L5 21ZM9 9h6M9 13h6",
+  market: "M4 19V11M10 19V5M16 19V13M22 19V8", find: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM15.5 15.5 21 21", trades: "M11 4.1A8.5 8.5 0 1 0 19.9 13H11ZM15 3.6A8.5 8.5 0 0 1 20.4 9H15Z",
   watch: "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z", refresh: "M20 11a8 8 0 0 0-14.5-3.6L3 10M3 4v6h6M4 13a8 8 0 0 0 14.5 3.6L21 14M21 20v-6h-6",
   gear: "M4 7h9M19 7h1M4 17h1M11 17h9M16 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM8 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
 };
@@ -59,7 +59,6 @@ function live(sym, fallback) {
   return q?.price ? q : { price: c ?? null, change: null, today: false };
 }
 const age = made => (made ? (Date.now() - Date.parse(made)) / 60000 : Infinity);
-const spendable = () => Math.max(st.desk.money.cash - st.desk.money.reserve * st.desk.money.total, 0);
 
 function store() { keep.set("last", { desk: st.desk, market: st.market }); }
 
@@ -110,8 +109,10 @@ function freshen(limit) {
 }
 
 // What a button asks for. Your own desk sends it to GitHub as words. An invited person's desk does it on the spot.
-const words = a => a.do === "find" ? `find ${a.amount} ${a.risk.replace("_", " ")}${a.pay === "later" ? " pay later" : ""}`
-  : a.do === "bought" ? `bought ${a.sym} ${a.qty} ${a.price}${a.times ? ` pay later ${a.times}x` : ""}` : a.do === "sold" ? `sold ${a.sym} ${a.qty} ${a.price}` : `${a.do} ${a.sym}`;
+const PLAN = { btst: " btst", week: " 1 week", short: " 10-15 days", long: " 15-30 days", rule: "" };
+const words = a => a.do === "find" ? `find${a.cash != null ? " cash " + a.cash : ""} ${a.risk.replace("_", " ")}${a.pay === "later" ? " pay later" : ""}${PLAN[a.hold] || ""}`
+  : a.do === "cash" ? `cash ${a.cash}`
+  : a.do === "bought" ? `bought ${a.sym} ${a.qty} ${a.price}${a.times ? ` pay later ${a.times}x` : ""}${PLAN[a.hold] || ""}` : a.do === "sold" ? `sold ${a.sym} ${a.qty} ${a.price}` : `${a.do} ${a.sym}`;
 function ask(a, label) { document.activeElement?.blur?.(); return G ? G.act(a, label) : send(words(a), a.do === "unwatch" ? "watch" : a.do, label); }
 
 // One button press: send it, follow it, show the answer. One at a time, so nothing gets lost.
@@ -145,7 +146,7 @@ async function finish(wait) {
 function answered(wait, reply) {
   const [first, ...rest] = reply.text.split("\n\n");
   if (wait.kind === "find") {
-    if (reply.ok) st.qty = {};
+    if (reply.ok) { st.qty = {}; st.form.add = ""; }        // the new money is in the balance now, so it must not be added twice
     st.tab = "find"; draw();
     if (!reply.ok) return tell("Nothing changed", [plain(first)]);
     document.getElementById("found")?.scrollIntoView({ block: "start" });
@@ -155,6 +156,9 @@ function answered(wait, reply) {
     const extra = rest.filter(t => /scan after it failed/.test(t));
     tell(reply.ok ? (wait.kind === "bought" ? "Purchase recorded" : "Sale recorded") : "Not recorded", [plain(first), ...extra.map(plain)]);
     if (reply.ok) newPrices();
+  } else if (wait.kind === "cash") {
+    st.tab = "trades"; draw();
+    reply.ok ? say("Your portfolio money is updated.") : tell("Nothing changed", [plain(first)]);
   } else { draw(); say(plain(first)); if (reply.ok) newPrices(); }
 }
 
@@ -178,6 +182,45 @@ function dialog(title, ...body) {
 }
 function tell(title, lines) {
   const d = dialog(title, lines.map(t => h("p", {}, t)), h("div", { class: "row" }, button("Done", () => d.close(), "main")));
+}
+
+// ---- money ---------------------------------------------------------------------------------
+// What is where: in shares, kept safe, and free to trade. `extra` is money about to be added.
+function split(extra = 0) {
+  const m = st.desk.money, inShares = st.desk.holds.reduce((a, x) => a + x.qty * live(x.sym, x).price, 0), tied = m.tied || 0, used = inShares - (m.borrowed || 0), cash = m.cash + extra, total = cash + used;       // tied: practice orders waiting to be filled
+  const safe = Math.min(m.reserve * total, cash);
+  return { total, used: used + tied, safe: Math.min(safe, Math.max(cash - tied, 0)), free: Math.max(cash - safe - tied, 0), short: cash - tied < m.reserve * total - 1 };
+}
+const percent = v => Math.round(v * 100) + "%";
+function moneyBar(extra = 0) {
+  const x = split(extra), rows = [["used", "In running trades", x.used], ["safe", `Kept for safety (${percent(st.desk.money.reserve)})`, x.safe], ["free", "Balance to trade", x.free]];
+  const bar = h("div", { class: "stack", role: "img", "aria-label": rows.map(r => `${r[1]} ${rs(r[2])}`).join(", ") }, rows.filter(r => r[2] > 0).map(([k, , v]) => { const e = h("i", { class: k }); e.style.flexGrow = v; return e; }));
+  return h("div", { class: "money" }, bar, h("ul", {}, rows.map(([k, t, v]) => h("li", { class: k }, h("span", {}, t), h("b", {}, rs(v)), h("small", {}, x.total > 0 ? percent(v / x.total) : "")))),
+    x.short && h("p", { class: "note" }, "Your cash is below the safety amount, so there's nothing left to trade until you sell something or add money."));
+}
+function moneySheet() {
+  const m = st.desk.money, amount = number("Amount", "", { inputmode: "numeric", placeholder: "10,000" }), out = h("div", {}), bad = h("p", { class: "bad", role: "alert" });
+  let way = "add";
+  const sum = () => { bad.textContent = ""; const v = readAmount(amount.input.value) || 0; out.replaceChildren(moneyBar(way === "add" ? v : -Math.min(v, m.cash))); };
+  const d = dialog("Add or take out money", h("p", { class: "soft" }, G ? "Change how much this portfolio has." : `Move the money in ${BROKER} first. This keeps the numbers here the same as your account. It isn't counted as profit or loss.`),
+    choice("way", [["add", "Add"], ["take", "Take out"]], way, v => { way = v; sum(); }, "What you did", true), amount.box, out, bad,
+    h("div", { class: "row" }, button("Cancel", () => d.close()), button("Save", () => {
+      const v = readAmount(amount.input.value);
+      bad.textContent = !(v > 0) ? "Enter an amount." : way === "take" && v > m.cash ? `Only ${rs(m.cash)} is in cash.` : v > 1e7 ? "Enter less than ₹1 crore." : "";
+      if (bad.textContent) return;
+      d.close();
+      ask({ do: "cash", cash: Math.round((m.cash + (way === "add" ? v : -v)) * 100) / 100 }, way === "add" ? `Adding ${rs(v)}` : `Taking out ${rs(v)}`);
+    }, "main")));
+  d.addEventListener("input", sum);
+  sum();
+}
+
+// How long to hold, with what testing showed.
+function pickPeriod(value, pick) {
+  const K = st.desk.kinds, order = ["btst", "week", "short", "long", "rule"], line = h("p", { class: "soft" });
+  const tell_ = v => { const k = K[v], a = k.all, r = k.recent; line.textContent = `${v === "rule" ? "Sells when the share loses strength, usually after about 6 weeks. The best tested of the five. " : v === "btst" ? "Buy today, sell tomorrow. " : ""}After charges, ${pct(a.win, 0, false)} of past signals made money, average ${pct(a.avg)}. Since 2025: ${pct(r.win, 0, false)}, average ${pct(r.avg)}.`; };
+  tell_(value);
+  return h("div", { class: "period" }, choice("hold", order.map(v => [v, K[v].label.replace(" to ", "–")]), value, v => { pick(v); tell_(v); }, "How long to hold"), line);
 }
 
 // ---- record a purchase or a sale -----------------------------------------------------------
@@ -206,6 +249,7 @@ function buySheet(pick) {
   const qty = number("Shares bought", pick?.qty ?? "", { inputmode: "numeric" }), cost = number("Price paid each", paise(pick?.price));
   const times = number("X shown in Angel One", st.times[sym] || st.desk.margins?.[sym] || "", {}, "For example 4.4");
   let pay = !G && st.form.pay === "later" ? "later" : "full";
+  let hold = pick?.hold || "rule";
   const out = h("p", { class: "sum" }), bad = h("p", { class: "bad", role: "alert" });
   const sum = () => {
     times.box.hidden = pay !== "later";
@@ -217,14 +261,14 @@ function buySheet(pick) {
     const x = sym || share.v, p = cost.v, n = qty.v, ref = x && live(x, sym === x ? pick : null).price;
     const wrong = !x ? "Choose the share from the list." : !(Number.isInteger(n) && n > 0) ? "Enter a whole number of shares." : !(p > 0) ? "Enter the price you paid."
       : pay === "later" && !validTimes(times.v) ? "Enter the X from Angel One, between 1 and 6." : ref && (p < ref * 0.7 || p > ref * 1.3) ? `${x} trades near ${price(ref)}. Check the price you typed.`
-      : st.desk.holds.some(b => b.sym === x) ? `${x} is already in My trades. Record it as sold first if you need to correct it.` : "";
+      : st.desk.holds.some(b => b.sym === x) ? `${x} is already in your portfolio. Record it as sold first if you need to correct it.` : "";
     if (wrong) { bad.textContent = wrong; return; }
     if (pay === "later") { st.times[x] = times.v; keep.set("times", st.times); }
     d.close();
-    ask({ do: "bought", sym: x, qty: n, price: p, times: pay === "later" ? times.v : null }, `Recording ${n} ${x}`);
+    ask({ do: "bought", sym: x, qty: n, price: p, times: pay === "later" ? times.v : null, hold }, `Recording ${n} ${x}`);
   };
   const d = dialog(sym ? `Bought ${sym}` : "Record a purchase", h("p", { class: "soft" }, `Buy in ${BROKER} first. This only writes it down, so the engine can watch it for you.`),
-    share?.box, h("div", { class: "two" }, qty.box, cost.box), !G && choice("paid", PAYS.slice(0, 2), pay, v => { pay = v; sum(); }, "How you paid"), times.box, out, bad,
+    share?.box, h("div", { class: "two" }, qty.box, cost.box), !G && choice("paid", PAYS.slice(0, 2), pay, v => { pay = v; sum(); }, "How you paid"), times.box, !G && st.desk.kinds && pickPeriod(hold, v => { hold = v; }), out, bad,
     h("div", { class: "row" }, button("Cancel", () => d.close()), button("Record purchase", save, "main")));
   d.addEventListener("input", sum);
   sum();
@@ -303,29 +347,38 @@ function marketView() {
 // ---- Find trades ---------------------------------------------------------------------------
 function findView() {
   const d = st.desk, f = st.form;
-  const save = () => keep.set("form", f);
-  if (!f.amount) f.amount = Math.round(d.money.total).toLocaleString("en-IN");
+  const save = () => keep.set("form", { ...f, add: "" });
   if (!f.risk) f.risk = d.risk.name;
-  const bad = h("p", { class: "bad", role: "alert" }), hint = h("p", { class: "soft" });
-  const amount = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", value: f.amount, id: "amount", oninput: () => { f.amount = amount.value; bad.textContent = ""; save(); riskNote(); },
-    onblur: () => { const v = readAmount(amount.value); if (v) { f.amount = amount.value = v.toLocaleString("en-IN"); save(); } } });
-  const riskNote = () => { const v = readAmount(f.amount), r = d.levels?.[f.risk] && v >= 10000 ? fitRisk(d.levels[f.risk], v) : null; hint.textContent = r ? `One trade can lose about ${Number((r.per_trade * 100).toFixed(2))}% of your money, with at most ${r.most} shares at a time.` : ""; };
-  const go = () => {
-    const v = readAmount(f.amount);
-    if (!(v >= 10000)) { bad.textContent = "Enter at least ₹10,000. Charges eat smaller amounts."; amount.focus(); return; }
-    if (v > 1e7) { bad.textContent = "Enter less than ₹1 crore."; return; }
-    ask({ do: "find", amount: v, risk: f.risk, pay: f.pay }, `Finding trades for ${rs(v)}`);
-  };
-  riskNote();
-  const form = h("form", { class: "ask", onsubmit: e => { e.preventDefault(); go(); } },
-    h("label", { class: "field", for: "amount" }, h("span", {}, "Total money"), h("span", { class: "rupee" }, h("i", { "aria-hidden": "true" }, "₹"), amount), h("small", {}, "Include money already in shares you hold. A tenth is always kept back.")),
-    h("div", { class: "chips" }, [30000, 50000, 100000, 300000].map(v => button(rs(v), () => { f.amount = amount.value = v.toLocaleString("en-IN"); bad.textContent = ""; save(); riskNote(); }))),
-    choice("risk", RISKS, f.risk, v => { f.risk = v; save(); riskNote(); }, "Risk"), hint,
-    !G && choice("pay", PAYS, f.pay, v => { f.pay = v; save(); draw(); }, "How you'll pay"),
-    bad, f.pay !== "intraday" && h("button", { class: "btn main tall", type: "submit", disabled: !!st.wait || st.finding }, st.wait?.kind === "find" || st.finding ? "Finding trades…" : "Find trades"));
+  if (!d.kinds || G || !d.kinds[f.hold]) f.hold = "rule";
   if (G) f.pay = "full";
+  const busy = st.wait?.kind === "find" || st.finding;
+  const bad = h("p", { class: "bad", role: "alert" }), hint = h("p", { class: "soft" }), pot = h("div", {}), main = h("button", { class: "btn main tall", type: "submit", disabled: !!st.wait || st.finding });
+  const extra = () => { const v = f.add.trim() ? readAmount(f.add) : 0; return v; };
+  const amount = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", value: f.add, id: "amount", placeholder: "0", oninput: () => { f.add = amount.value; paint(); },
+    onblur: () => { const v = readAmount(amount.value); if (v) { f.add = amount.value = v.toLocaleString("en-IN"); } } });
+  const paint = () => {
+    bad.textContent = "";
+    const x = split(extra() || 0), r = d.levels?.[f.risk] ? fitRisk(d.levels[f.risk], x.total) : null;
+    pot.replaceChildren(h("p", { class: "ready" }, h("span", {}, "Balance to trade"), h("b", {}, rs(x.free))), moneyBar(extra() || 0));
+    main.textContent = busy ? "Finding trades…" : `Find trades for ${rs(x.free)}`;
+    hint.textContent = r ? `One trade can lose about ${Number((r.per_trade * 100).toFixed(2))}% of your portfolio (${rs(r.per_trade * x.total)}), with at most ${r.most} shares at a time.` : "";
+  };
+  const go = () => {
+    const v = extra(), x = split(v || 0);
+    if (Number.isNaN(v) || v < 0) { bad.textContent = "Enter the new money as a number, or leave it empty."; amount.focus(); return; }
+    if (v > 1e7) { bad.textContent = "Enter less than ₹1 crore."; return; }
+    if (x.total < 10000) { bad.textContent = "The portfolio needs at least ₹10,000. Charges eat smaller amounts."; amount.focus(); return; }
+    ask({ do: "find", cash: v > 0 ? Math.round((d.money.cash + v) * 100) / 100 : null, add: v, risk: f.risk, pay: f.pay, hold: f.hold }, `Finding trades for ${rs(x.free)}`);
+  };
+  paint();
+  const form = h("form", { class: "ask", onsubmit: e => { e.preventDefault(); go(); } }, pot,
+    h("label", { class: "field", for: "amount" }, h("span", {}, "Add new money (optional)"), h("span", { class: "rupee" }, h("i", { "aria-hidden": "true" }, "₹"), amount)),
+    h("div", { class: "chips" }, [10000, 25000, 50000, 100000].map(v => button("+" + rs(v), () => { f.add = amount.value = ((extra() || 0) + v).toLocaleString("en-IN"); paint(); }))),
+    !G && d.kinds && pickPeriod(f.hold, v => { f.hold = v; save(); }),
+    choice("risk", RISKS, f.risk, v => { f.risk = v; save(); paint(); }, "Risk"), hint,
+    !G && choice("pay", PAYS, f.pay, v => { f.pay = v; save(); draw(); }, "How you'll pay"), bad, f.pay !== "intraday" && main);
   if (f.pay === "intraday") return [h("section", {}, form), intraday()];
-  if (st.wait?.kind === "find" || st.finding) return [h("section", {}, form), h("section", { class: "scan", role: "status" }, h("div", { class: "beam", "aria-hidden": "true" }, Array.from({ length: 17 }, () => h("i", {}))), h("p", {}, G ? `Fitting the engine's scan of ${scanned(d)} NSE shares to your money and risk.` : `Reading ${Number(d.funnel[0]?.[1] || 2500).toLocaleString("en-IN")} NSE shares, then checking live prices, charts and company numbers.`))];
+  if (busy) return [h("section", {}, form), h("section", { class: "scan", role: "status" }, h("div", { class: "beam", "aria-hidden": "true" }, Array.from({ length: 17 }, () => h("i", {}))), h("p", {}, G ? `Fitting the engine's scan of ${scanned(d)} NSE shares to your money and risk.` : inHours(india()) ? `Reading ${scanned(d)} NSE shares at this minute's prices, then redoing the charts, indicators and levels.` : `Reading ${scanned(d)} NSE shares, then checking charts and company numbers.`))];
   return [h("section", {}, G && G.which(), form), ...found()];
 }
 
@@ -337,16 +390,18 @@ function intraday() {
 
 const scanned = d => Number(d.funnel[0]?.[1] || 2500).toLocaleString("en-IN");
 function found() {
-  const d = st.desk, old = listIsOld(d.made), n = d.picks.length;
+  const d = st.desk, old = listIsOld(d.made), n = d.picks.length, big = d.bigger || [], plan = d.kinds?.[d.hold], mins = Math.round((Date.now() - Date.parse(d.made)) / 60000);
   const title = n ? `${n} ${n === 1 ? "share" : "shares"} to buy` : d.market.regime < 1 ? "The engine is waiting" : "Nothing to buy right now";
   return [
-    h("section", { id: "found" }, h("h2", {}, title), h("p", { class: "soft" }, `${G ? "List" : "Scan"} from ${when(d.made)}, ${d.risk.name.replace("_", " ")} risk, ${rs(d.money.total)}.`),
+    h("section", { id: "found" }, h("h2", {}, title), h("p", { class: "soft" }, `${G ? "List" : "Scan"} from ${when(d.made)}, ${d.risk.name.replace("_", " ")} risk${plan && d.hold !== "rule" ? `, for ${plan.label}` : ""}, portfolio ${rs(d.money.total)}.`),
       G && h("p", { class: "soft" }, `The engine scanned ${scanned(d)} NSE shares after the close on ${dayName(d.signals)}. It scans again around 10 pm on trading days, so the shares stay the same until then. Your amount and risk change how many to buy.`),
-      !G && h("p", { class: "soft" }, `Shares are chosen from the close on ${dayName(d.signals)}${d.trading ? ", then checked against live prices" : ""}.`),
+      !G && h("p", { class: "soft" }, d.live && d.trading ? `Prices, charts, indicators and levels are from ${when(d.made)}, as if the day ended then. About 1 in ${Math.round(1 / (1 - (d.still || 0.65)))} picks made during the day no longer qualify by the close.` : `Prices, charts and levels are from the close on ${dayName(d.signals)}. Scan while the market is open for levels at that moment.`),
+      !G && d.live && !old && inHours(india()) && mins >= 20 && h("p", { class: "note" }, `This scan is ${mins} minutes old. Tap Find trades again for fresh levels.`),
       old && h("p", { class: "note" }, G ? "This list has expired. The next one arrives around 10 pm on trading days." : "This list has expired. Find trades again before you buy."), d.notes.map(t => h("p", { class: "note" }, plain(t))),
-      !n && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : d.passed.length ? "Some shares passed the checks, but none suits your money and risk right now. The reasons are below." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
+      !n && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : big.length ? "One or more shares passed, but each risks more than your usual limit. They're below, and it's your call." : d.passed.length ? "Some shares passed the checks, but none suits your money and risk right now. The reasons are below." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
       n > 0 && st.form.pay === "later" && h("p", { class: "note" }, "Pay later doesn't raise the safe quantity, because the stop decides what you can lose. In tests, borrowing to buy 4 times as much took the worst typical fall from 25% to 77%."),
-      d.picks.map(pickCard)),
+      d.picks.map(c => pickCard(c))),
+    big.length > 0 && h("section", { class: "bigger" }, h("h2", {}, "Passed, but bigger than your usual risk"), h("p", { class: "soft" }, "Even one share could lose more than your limit for one trade. The engine won't pick these for you. It's your call."), big.map(c => pickCard(c, true))),
     h("section", {}, h("h2", {}, "How often this works"), facts([
       ["Since 2012", pct(d.odds.all.win, 0, false), `of ${d.odds.all.calls.toLocaleString("en-IN")} signals made money, average ${pct(d.odds.all.avg)}`],
       ["Since 2025", pct(d.odds.recent.win, 0, false), `of ${d.odds.recent.calls} signals made money, average ${pct(d.odds.recent.avg)}`]]),
@@ -364,10 +419,10 @@ function nearList() {
   return h("ul", { class: "near" }, st.desk.near.map(w => { const q = live(w.sym); return h("li", {}, h("b", {}, w.sym), h("span", {}, `now ${price(q.price)}`), h("small", {}, `Joins the list if it closes below ${price(w.below)}`)); }));
 }
 
-function pickCard(c) {
+function pickCard(c, big = false) {
   const d = st.desk, k = d.costs, q = live(c.sym, c), now = q.price, later = st.form.pay === "later", total = d.money.total;
   const held = d.holds.some(x => x.sym === c.sym), open = inHours(india()), oldList = listIsOld(d.made);
-  const word = held ? "You hold this" : oldList ? "Old list" : now > c.limit ? "Above your limit. Don't chase it" : now <= c.stop ? "Fell through the stop. Skip it" : open ? "Buy now" : "Buy when the market opens";
+  const word = held ? "You hold this" : oldList ? "Old list" : now > c.limit ? "Above your limit. Don't chase it" : now <= c.stop ? "Fell through the stop. Skip it" : open ? (big ? "In its buying range. Your call" : "Buy now") : "Buy when the market opens";
   const word2 = G && G.word(c, { held, oldList, open });
   const good = !held && !oldList && now <= c.limit && now > c.stop;
   const rows = [...c.targets.map((t, i) => ({ name: "Target " + (i + 1), price: t, note: pct(t / now - 1), kind: "goal" })), { name: "Buy up to", price: c.limit, note: "limit", kind: "buy" }, { name: "Stop-loss", price: c.stop, note: pct(c.stop / now - 1), kind: "stop" }];
@@ -384,17 +439,18 @@ function pickCard(c) {
     if (L) { st.times[c.sym] = x; keep.set("times", st.times); }
     const most = Math.max(c.safe || 0, 0);
     figures.replaceChildren(
-      facts([["Money you need", rs(need), L ? `of ${rs(n * now)}` : `${pct(need / total, 0, false)} of your money`], ["Loss if the stop is hit", rs(loss), `${pct(loss / total, 1, false)} of your money, charges included`],
+      facts([["Money you need", rs(need), L ? `of ${rs(n * now)}` : `${pct(need / total, 0, false)} of your portfolio`], ["Loss if the stop is hit", rs(loss), `${pct(loss / total, 1, false)} of your money, charges included`],
         L && ["Angel One lends", rs(L.borrowed), `costs ${rs(L.aDay * 30)} a month, ₹${L.aDay.toFixed(2)} a day`], L && ["Keep free for falls", rs(L.spare), "Angel One can ask for it, or sell your shares"], L && ["To break even in 30 days", price(L.even30), `${pct(L.even30 / now - 1)} from here`]]),
-      n > most ? h("p", { class: "note strong" }, `${n} shares is too many. The stop would cost ${rs(loss)}, or ${pct(loss / total, 1, false)} of your money. At ${d.risk.name.replace("_", " ")} risk the limit is ${Number((d.risk.per_trade * 100).toFixed(2))}%, which is ${most} ${most === 1 ? "share" : "shares"}.`)
-        : n > c.qty ? h("p", { class: "note" }, `The engine chose ${c.qty}, so that no share takes more than ${pct(d.risk.weight, 0, false)} of your money.`) : "",
-      need > spendable() ? h("p", { class: "note strong" }, `That's more than the ${rs(spendable())} you can use. The rest is your safety money.`) : "");
+      n > most && most === 0 ? h("p", { class: "note strong" }, `${n === 1 ? "Even 1 share" : `${n} shares`} could lose ${rs(loss)} at the stop, ${pct(loss / total, 1, false)} of your portfolio. Your limit at ${d.risk.name.replace("_", " ")} risk is ${Number((d.risk.per_trade * 100).toFixed(2))}%.`)
+        : n > most ? h("p", { class: "note strong" }, `${n} shares is too many. The stop would cost ${rs(loss)}, or ${pct(loss / total, 1, false)} of your money. At ${d.risk.name.replace("_", " ")} risk the limit is ${Number((d.risk.per_trade * 100).toFixed(2))}%, which is ${most} ${most === 1 ? "share" : "shares"}.`)
+        : n > c.qty ? h("p", { class: "note" }, `The engine chose ${c.qty}, to fit your balance and leave room for the other shares.`) : "",
+      need > split().free ? h("p", { class: "note strong" }, `That's more than your ${rs(split().free)} balance to trade. The rest is in shares or kept for safety.`) : "");
   };
   const step = by => { field.value = Math.max((Math.floor(Number(field.value)) || 0) + by, 1); paint(); };
   field.addEventListener("input", paint);
   times.addEventListener("input", paint);
   paint();
-  const reach = d.odds.all.reach, ok = a => a.filter(x => x[1]).length;
+  const reach = d.odds.all.reach, ok = a => a.filter(x => x[1]).length, plan = d.kinds?.[d.hold], timed = plan && plan.days > 0;
   return h("article", { class: "slip" },
     h("header", {}, h("div", {}, h("h3", {}, c.sym), h("p", {}, c.company + (c.sector ? `, ${c.sector}` : ""))), h("div", { class: "now" }, h("b", {}, price(now)), change(q.change), G && q.day && h("small", { class: "closed" }, `close, ${dayName(q.day)}`))),
     h("p", { class: "state " + (good ? "go" : "") }, word2 || word),
@@ -403,11 +459,12 @@ function pickCard(c) {
     h("div", { class: "qty" }, h("span", {}, "Shares"), button("−", () => step(-1), "sq"), field, button("+", () => step(1), "sq")),
     later && h("div", { class: "qty" }, h("label", { for: "x-" + c.sym }, "Angel One gives", h("small", {}, "the X on the order screen")), times, h("span", { "aria-hidden": "true" }, "X")),
     figures, steps, imagine,
-    h("p", { class: "soft" }, `How often past signals got there: target 1, ${pct(reach["0.5"], 0, false)}. Target 2, ${pct(reach["1"], 0, false)}. Target 3, ${pct(reach["2"], 0, false)}.`),
+    h("p", { class: "soft" }, timed ? `Plan: ${plan.label}. ${d.hold === "btst" ? "Sell tomorrow before the close" : `Sell within ${plan.days} trading days`}. In that time, half of past signals reached target 1, a quarter reached target 2 and a tenth reached target 3.`
+      : `How often past signals got there: target 1, ${pct(reach["0.5"], 0, false)}. Target 2, ${pct(reach["1"], 0, false)}. Target 3, ${pct(reach["2"], 0, false)}.`),
     more("tech-" + c.sym, `Chart checks: ${ok(c.tech)} of ${c.tech.length} passed`, () => checks(c.tech)),
     c.checks.length > 0 && more("co-" + c.sym, `Company checks: ${ok(c.checks)} of ${c.checks.length} passed`, () => h("div", {}, checks(c.checks), c.news.length > 0 && h("div", {}, h("h4", {}, "In the news"), h("ul", { class: "reasons" }, c.news.map(t => h("li", {}, t)))))),
     more("how-" + c.sym, G ? "How to buy it" : "How to buy it in Angel One", () => h("ol", { class: "steps" }, h("li", {}, `Open ${c.sym} (NSE) in ${BROKER} and tap Buy.`), h("li", {}, `Choose ${later ? "Pay Later" : "Delivery"}, and enter the number of shares.`), h("li", {}, `Choose Limit and enter ${price(c.limit)}. You usually pay the market price, never more than this.`), h("li", {}, "When it's bought, tap “I bought it” here. You'll get the stop-loss order to place."))),
-    !held && h("div", { class: "row" }, G ? G.buyButton(c, () => st.qty[c.sym] ?? c.qty, now) : button("I bought it", () => buySheet({ sym: c.sym, qty: st.qty[c.sym] ?? c.qty, price: now }), "main tall")));
+    !held && h("div", { class: "row" }, G ? G.buyButton(c, () => st.qty[c.sym] ?? c.qty, now) : button("I bought it", () => buySheet({ sym: c.sym, qty: st.qty[c.sym] ?? c.qty, price: now, hold: d.hold }), big ? "tall" : "main tall")));
 }
 const checks = list => h("ul", { class: "checks" }, list.map(([t, yes]) => h("li", { class: yes ? "yes" : "no" }, h("span", { class: "sr" }, yes ? "Passed: " : "Failed: "), plain(t))));
 
@@ -422,15 +479,44 @@ function results(closed) {
     r.n > 1 && ["Best trade", rs(r.best.pnl, true), t(r.best)], r.n > 1 && ["Worst trade", rs(r.worst.pnl, true), t(r.worst)]]);
 }
 const finished = closed => h("ul", { class: "quotes" }, [...closed].reverse().map(t => h("li", {}, h("span", { class: "name" }, t.sym, h("small", {}, `${t.qty} at ${price(t.entry)}, sold at ${price(t.exit)} on ${dayName(t.closed)}`)), h("b", { class: t.pnl < 0 ? "down" : "up" }, rs(t.pnl, true)))));
+// Today's move of one holding: from what you paid if you bought today, otherwise from the last close.
+function dayMove(x, q) {
+  const from = q.day && x.opened >= q.day ? x.entry : q.prev;
+  return from ? x.qty * (q.price - from) : 0;
+}
+function holdRow(r) {
+  const { x, q, sell, gain, money } = r, id = "row-" + x.sym;
+  const d = h("details", { class: "hold" + (sell ? " act" : ""), open: st.open.has(id) }, h("summary", {}, h("span", { class: "name" }, h("b", {}, x.sym), h("small", {}, `${x.qty} at ${price(x.entry)}${x.hold ? (x.hold > x.days ? `, ${x.hold - x.days} trading ${x.hold - x.days === 1 ? "day" : "days"} left` : ", time to sell") : ""}`)),
+    h("span", { class: "now" }, h("b", { class: money < 0 ? "down" : "up" }, rs(money, true)), h("small", {}, `${price(q.price)} `, change(gain, 1))), sell && h("em", {}, "Sell")));
+  const fill = () => { if (d.open && d.childElementCount === 1) d.append(holdCard(r)); };
+  d.addEventListener("toggle", () => { d.open ? st.open.add(id) : st.open.delete(id); fill(); });
+  fill();
+  return d;
+}
+// Value, today's move and the whole result, the way a trading app opens.
+function topline({ total, today, day, paid, result, base }) {
+  return [h("p", { class: "soft" }, "Portfolio value"), h("p", { class: "big" }, h("b", {}, rs(total))),
+    h("div", { class: "moves" }, day && h("p", {}, h("span", {}, day), h("b", { class: today < 0 ? "down" : today > 0 ? "up" : "" }, rs(today, true)), change(total - today > 0 ? today / (total - today) : 0, 2)),
+      h("p", {}, h("span", {}, base), h("b", { class: result < 0 ? "down" : result > 0 ? "up" : "" }, rs(result, true)), change(paid > 0 ? result / paid : 0, 2)))];
+}
+function running(now, empty, extra) {
+  const put = now.reduce((a, r) => a + r.x.qty * r.x.entry, 0), worth = now.reduce((a, r) => a + r.x.qty * r.q.price, 0), result = now.reduce((a, r) => a + r.money, 0);
+  return h("section", {}, h("h2", {}, `Running trades${now.length ? ` (${now.length})` : ""}`), now.length ? [facts([["Invested", rs(put)], ["Worth now", rs(worth)], ["Result", rs(result, true), "after charges so far"]]), h("div", { class: "holds" }, now.map(holdRow))] : empty, extra);
+}
+const todo = now => { const must = now.filter(r => r.sell); return must.length > 0 && h("section", {}, h("h2", {}, "To do"), h("ul", { class: "todo" }, must.map(r => h("li", { class: "act" }, h("b", {}, r.x.sym), " ", r.hit ? `reached its stop at ${price(r.x.stop)}. Check in ${BROKER} that it sold.` : plain(r.x.say).replace(/^SELL/, "Sell") + ".")))); };
 function tradesView() {
   if (G) return G.view();
-  const d = st.desk, now = d.holds.map(x => ({ x, ...holdNow(x) }));
-  const inShares = now.reduce((a, r) => a + r.x.qty * r.q.price, 0), borrowed = d.money.borrowed, value = d.money.cash + inShares - borrowed, open = now.reduce((a, r) => a + r.money, 0);
+  const d = st.desk, now = d.holds.map(x => ({ x, ...holdNow(x) })), x = split(), m = st.market;
+  const today = now.reduce((a, r) => a + dayMove(r.x, r.q), 0), made = d.closed.reduce((a, t) => a + t.pnl, 0), paid = d.money.paid_in ?? x.total - now.reduce((a, r) => a + r.money, 0) - made, H = d.history || [];
+  const line = H.length > 1 ? H.map(([day, equity, nav, ix]) => ({ d: day, total: equity, you: nav / H[0][2] * 100, nifty: ix / H[0][3] * 100 })) : null;
   return [
-    h("section", { class: "hero" }, h("p", { class: "soft" }, "Your total, as recorded here"), h("p", { class: "big" }, h("b", {}, rs(value))),
-      facts([["Cash", rs(d.money.cash)], ["In shares", rs(inShares)], borrowed > 0 && ["Borrowed", rs(borrowed)], now.length > 0 && ["Open result", rs(open, true), "after the charges paid so far"]])),
-    h("section", {}, h("h2", {}, "Running trades"), now.length ? now.map(holdCard) : h("div", { class: "empty" }, h("p", {}, "No running trades. Buy a share from the list in Angel One, then tap “I bought it”. The engine checks it every evening and tells you when to sell.")),
-      h("div", { class: "row" }, button("Record a purchase", () => buySheet(null)), !now.length && button("Find trades", () => go("find"), "main"))),
+    h("section", { class: "hero" }, topline({ total: x.total, today, day: now.length > 0 && (m?.today ? "Today" : "Last session"), paid, result: x.total - paid, base: "Overall" }),
+      m?.indices?.length > 0 && h("button", { type: "button", class: "tape", onclick: () => go("market"), "aria-label": "Open the market screen" }, m.indices.slice(0, 3).map(i => h("span", {}, i.name, " ", change(i.change))))),
+    h("section", { class: "pot" }, moneyBar(), h("div", { class: "row" }, button("Add or take out money", moneySheet), button(`Find trades for ${rs(x.free)}`, () => go("find"), "main"))),
+    todo(now),
+    running(now, h("div", { class: "empty" }, h("p", {}, "No running trades. Find a trade, buy it in Angel One, then tap “I bought it”. The engine checks it every evening and says when to sell.")),
+      h("div", { class: "row" }, button("Record a purchase", () => buySheet(null)))),
+    line && h("section", {}, h("h2", {}, "You against the Nifty 500"), h("div", { class: "hero card" }, compare(line, { width: plotWidth(true) }))),
     d.closed.length > 0 && h("section", {}, h("h2", {}, "Your results"), results(d.closed), more("closed", "Every finished trade", () => finished(d.closed), true)),
     d.past.length > 0 && h("section", {}, h("h2", {}, "What earlier suggestions did"), h("ul", { class: "quotes" }, [...d.past].reverse().map(([sym, day, v]) => h("li", {}, h("span", { class: "name" }, sym, h("small", {}, `suggested ${dayName(day)}`)), change(v, 1))))),
     d.paper && h("section", {}, h("h2", {}, "Practice account"), h("p", {}, "The same rule trades pretend money every evening, so you can judge it without risk."),
@@ -442,8 +528,7 @@ function holdCard({ x, q, hit, sell, gain, money }) {
   const rows = [...x.targets.map((t, i) => ({ name: "Target " + (i + 1), price: t, note: pct(t / q.price - 1), kind: "goal" })), { name: "You paid", price: x.entry, note: "", kind: "buy" }, { name: "Stop-loss", price: x.stop, note: pct(x.stop / q.price - 1), kind: "stop" }];
   const k = st.desk.costs, steps = ladder(rows, q.price), top = Math.max(x.targets.at(-1), q.price * 1.05), low = Math.min(x.stop, q.price * 0.97);
   const imagine = whatIf(steps, low, top, Math.min(Math.max(q.price, low), top), v => x.qty * (v - x.entry) - x.costs - charge(k, "SELL", x.qty * v) - (x.borrowed > 0 ? k.pledge * (1 + k.gst) : 0));
-  return h("article", { class: "slip" },
-    h("header", {}, h("div", {}, h("h3", {}, x.sym), h("p", {}, `${x.qty} ${x.qty === 1 ? "share" : "shares"} since ${dayName(x.opened)}`)), h("div", { class: "now" }, h("b", { class: money < 0 ? "down" : "up" }, rs(money, true)), change(gain, 1))),
+  return h("div", { class: "inside" }, h("p", { class: "soft" }, `Bought ${dayName(x.opened)} at ${price(x.entry)}.${x.plan ? ` Plan: ${x.plan}.` : ""}`),
     h("p", { class: "state " + (sell ? "act" : "") }, hit ? `The stop at ${price(x.stop)} was reached. Check in ${BROKER} that your stop-loss order sold it. If not, sell now.` : x.sell || !/^hold/i.test(x.say) ? plain(x.say).replace(/^SELL/, "Sell") : "Hold. No reason to sell yet."),
     liveLink(x.sym),
     steps, imagine,
@@ -513,7 +598,7 @@ function settings() {
 }
 function forget() {
   for (const k of ["key", "last", "wait", "times", "form"]) keep.set(k, null);
-  Object.assign(st, { gh: null, desk: null, market: null, wait: null, trouble: null, times: {}, qty: {}, form: { amount: "", risk: "", pay: "full" }, tab: "market" });
+  Object.assign(st, { gh: null, desk: null, market: null, wait: null, trouble: null, times: {}, qty: {}, form: { add: "", risk: "", pay: "full", hold: "rule" }, tab: HOME });
   draw();
 }
 
@@ -540,8 +625,8 @@ function tick() {
   const e = document.querySelector(".wait"), w = st.wait;
   if (!e || !w) return;
   const sec = Math.round((Date.now() - w.at) / 1000);
-  e.querySelector("p span").textContent = sec > 90 ? `${sec} s, slower than usual` : `${sec} s of about 45`;
-  e.querySelector("i").style.width = Math.min(96, sec / 50 * 100) + "%";
+  e.querySelector("p span").textContent = sec > 90 ? `${sec} s, slower than usual` : `${sec} s of about 60`;
+  e.querySelector("i").style.width = Math.min(96, sec / 66 * 100) + "%";
 }
 function go(tab) {
   if (location.hash.slice(1) === tab) { st.tab = tab; draw(); scrollTo(0, 0); } else location.hash = tab;
@@ -590,8 +675,8 @@ function start() {
   setInterval(() => { if ((!st.gh && !G) || !st.desk) return; if (!st.pricing && document.activeElement?.closest?.(".top") == null) drawTop(); freshen(10); }, 60000);
   setInterval(tick, 1000);
   if (GUEST) {
-    const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme };
-    import("./guest.js?v=2612241440").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme, split, moneyBar, moneySheet, topline, running, todo };
+    import("./guest.js?v=2612241559").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {
