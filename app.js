@@ -1,7 +1,7 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612241425";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241425";
-import { stats } from "./book.js?v=2612241425";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241425";
+import { Github, REPO, Trouble } from "./github.js?v=2612241440";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241440";
+import { stats } from "./book.js?v=2612241440";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241440";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -342,19 +342,21 @@ function found() {
   return [
     h("section", { id: "found" }, h("h2", {}, title), h("p", { class: "soft" }, `${G ? "List" : "Scan"} from ${when(d.made)}, ${d.risk.name.replace("_", " ")} risk, ${rs(d.money.total)}.`),
       G && h("p", { class: "soft" }, `The engine scanned ${scanned(d)} NSE shares after the close on ${dayName(d.signals)}. It scans again around 10 pm on trading days, so the shares stay the same until then. Your amount and risk change how many to buy.`),
-      G && d.passed.length > 0 && h("p", { class: "note" }, `Qualified, but not for you right now: ${d.passed.map(([x, why]) => `${x} (${plain(why)})`).join(", ")}.`),
+      !G && h("p", { class: "soft" }, `Shares are chosen from the close on ${dayName(d.signals)}${d.trading ? ", then checked against live prices" : ""}.`),
       old && h("p", { class: "note" }, G ? "This list has expired. The next one arrives around 10 pm on trading days." : "This list has expired. Find trades again before you buy."), d.notes.map(t => h("p", { class: "note" }, plain(t))),
-      !n && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
+      !n && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : d.passed.length ? "Some shares passed the checks, but none suits your money and risk right now. The reasons are below." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
       n > 0 && st.form.pay === "later" && h("p", { class: "note" }, "Pay later doesn't raise the safe quantity, because the stop decides what you can lose. In tests, borrowing to buy 4 times as much took the worst typical fall from 25% to 77%."),
       d.picks.map(pickCard)),
     h("section", {}, h("h2", {}, "How often this works"), facts([
       ["Since 2012", pct(d.odds.all.win, 0, false), `of ${d.odds.all.calls.toLocaleString("en-IN")} signals made money, average ${pct(d.odds.all.avg)}`],
       ["Since 2025", pct(d.odds.recent.win, 0, false), `of ${d.odds.recent.calls} signals made money, average ${pct(d.odds.recent.avg)}`]]),
       h("p", { class: "soft" }, "Before charges. More trades lose than win, so the stop-loss matters on every one. This is what a tested rule says, not personal advice.")),
+    d.passed.length > 0 && h("section", { class: "unfit" }, h("h2", {}, "Passed the checks, but not for you now"), d.passed.map(([x, why, more]) => h("article", { class: "slip" },
+      h("header", {}, h("h3", {}, x), more && h("div", { class: "now" }, h("b", {}, price(more.price)), h("small", { class: "closed" }, `close, ${dayName(d.signals)}`))),
+      more?.lines ? more.lines.map(t => h("p", {}, t)) : h("p", {}, plain(why).replace(/^./, c => c.toUpperCase()) + "."), liveLink(x)))),
     d.cautions.length > 0 && h("section", {}, h("h2", {}, "Left out for safety"), h("ul", { class: "reasons" }, d.cautions.map(c => h("li", {}, h("b", {}, c.sym), " ", plain(c.warn[0] || ""))))),
     d.near.length > 0 && h("section", {}, h("h2", {}, "Close to qualifying"), nearList()),
-    h("section", {}, h("h2", {}, "How the list was made"), h("ol", { class: "funnel" }, d.funnel.map(([t, v]) => h("li", {}, h("b", {}, Number(v).toLocaleString("en-IN")), " ", plain(t)))),
-      d.passed.length > 0 && more("passed", `Skipped: ${d.passed.length}`, () => h("ul", { class: "reasons" }, d.passed.map(([x, why]) => h("li", {}, h("b", {}, x), " ", plain(why)))))),
+    h("section", {}, h("h2", {}, "How the list was made"), h("ol", { class: "funnel" }, d.funnel.map(([t, v]) => h("li", {}, h("b", {}, Number(v).toLocaleString("en-IN")), " ", plain(t))))),
   ];
 }
 
@@ -589,7 +591,7 @@ function start() {
   setInterval(tick, 1000);
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme };
-    import("./guest.js?v=2612241425").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612241440").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {

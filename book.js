@@ -1,6 +1,6 @@
 // One person's money: what to buy, what is held, and how it's going. Pure sums, no screen and no internet.
 // The rules are the engine's own (risk.py, desk.py, fills.py). Tests run both on the same days and compare.
-import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241425";
+import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241440";
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 export const YEAR = 252;
@@ -48,6 +48,23 @@ export function picks(list, acct, risk, k) {
     sectors[c.sector || c.sym] = (sectors[c.sector || c.sym] || 0) + 1;
   }
   return { picks: out, passed, profile: p };
+}
+
+// Why a share that passed the checks isn't bought, in this person's own numbers.
+export function whyNot(sym, why, list, acct, risk, k) {
+  const c = list.good.find(x => x.sym === sym), total = value(acct).total, p = profile(list.levels[risk], total, list.rules.reserve), name = risk.replace("_", " ");
+  if (!c) return null;
+  if (why !== "too small for one share") return { price: c.price };
+  const most = total * p.weight, lose = total * p.per_trade, drop = c.price - c.stop, lines = [`One share costs about ${rs(c.price)}, and you can't buy part of a share.`];
+  if (most < c.price) lines.push(`With ${rs(total)} at ${name} risk, at most ${rs(most)} goes into one share, so a single bad one can't hurt you much.`);
+  else if (lose < drop) lines.push(`It could lose ${rs(drop)} at its stop-loss. With ${rs(total)} at ${name} risk, one trade may lose about ${rs(lose)}.`);
+  else lines.push("Your other shares and orders leave too little free money for it.");
+  for (let t = Math.ceil((total + 1) / 5000) * 5000; t <= 1000000; t += 5000) {
+    const a = JSON.parse(JSON.stringify(acct));
+    setTotal(a, t);
+    if (picks(list, a, risk, k).picks.some(x => x.sym === sym)) { lines.push(`It would fit a total of about ${rs(t)} at this risk. That's not a reason to add money or raise the risk. Skipping it is fine.`); break; }
+  }
+  return { price: c.price, lines };
 }
 
 // ---- the account -----------------------------------------------------------------------------
