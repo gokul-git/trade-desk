@@ -1,10 +1,10 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612241417";
-import { Cloud } from "./cloud.js?v=2612241417";
-import * as book from "./book.js?v=2612241417";
-import { Trouble } from "./github.js?v=2612241417";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241417";
-import { h, change, compare } from "./draw.js?v=2612241417";
+import { CLOUD } from "./config.js?v=2612241425";
+import { Cloud } from "./cloud.js?v=2612241425";
+import * as book from "./book.js?v=2612241425";
+import { Trouble } from "./github.js?v=2612241425";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241425";
+import { h, change, compare } from "./draw.js?v=2612241425";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 
@@ -106,13 +106,27 @@ export function guest(kit) {
   async function act(a) {
     const box = acct(), today = india().day;
     if (a.do === "find") {
-      const ok = await change_(() => {
-        const v = book.value(box), tied = box.orders.filter(o => o.do === "buy").reduce((t, o) => t + o.qty * o.limit, 0);
-        if (a.amount < v.shares + tied) return `You already have ${rs(v.shares + tied)} in shares and waiting orders. Enter at least that much.`;
-        if (Math.abs(a.amount - v.total) >= 1) book.setTotal(box, a.amount);
-        me.data.risk = a.risk;
-      });
-      if (ok) { st.qty = {}; st.form.amount = ""; draw(); document.getElementById("found")?.scrollIntoView({ block: "start" }); }
+      if (st.finding) return;
+      st.finding = true; draw();
+      document.querySelector(".scan")?.scrollIntoView({ block: "center" });
+      const shown = new Promise(r => setTimeout(r, 1200));                 // long enough to see that something happened
+      let ok = false;
+      try {
+        ok = await change_(() => {
+          const v = book.value(box), tied = box.orders.filter(o => o.do === "buy").reduce((t, o) => t + o.qty * o.limit, 0);
+          if (a.amount < v.shares + tied) return `You already have ${rs(v.shares + tied)} in shares and waiting orders. Enter at least that much.`;
+          if (Math.abs(a.amount - v.total) >= 1) book.setTotal(box, a.amount);
+          me.data.risk = a.risk;
+        });
+        if (ok) await shown;
+      } finally { st.finding = false; }
+      if (ok) { st.qty = {}; st.form.amount = ""; }
+      draw();
+      if (ok) {
+        document.getElementById("found")?.scrollIntoView({ block: "start" });
+        const n = st.desk.picks.length;
+        say(n ? `Done. ${n} ${n === 1 ? "share fits" : "shares fit"} your ${rs(a.amount)} at ${a.risk.replace("_", " ")} risk.` : `Done. Nothing on the list fits your ${rs(a.amount)} right now.`);
+      }
     } else if (a.do === "watch" || a.do === "unwatch") {
       if (await change_(() => { me.data.watch = a.do === "watch" ? [...me.data.watch, a.sym] : me.data.watch.filter(x => x !== a.sym); }, [a.sym])) say(`${a.sym} is ${a.do === "watch" ? "on" : "off"} your watchlist.`);
     } else if (a.do === "bought") {

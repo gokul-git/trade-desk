@@ -1,7 +1,7 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612241417";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241417";
-import { stats } from "./book.js?v=2612241417";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241417";
+import { Github, REPO, Trouble } from "./github.js?v=2612241425";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241425";
+import { stats } from "./book.js?v=2612241425";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241425";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -112,7 +112,7 @@ function freshen(limit) {
 // What a button asks for. Your own desk sends it to GitHub as words. An invited person's desk does it on the spot.
 const words = a => a.do === "find" ? `find ${a.amount} ${a.risk.replace("_", " ")}${a.pay === "later" ? " pay later" : ""}`
   : a.do === "bought" ? `bought ${a.sym} ${a.qty} ${a.price}${a.times ? ` pay later ${a.times}x` : ""}` : a.do === "sold" ? `sold ${a.sym} ${a.qty} ${a.price}` : `${a.do} ${a.sym}`;
-function ask(a, label) { return G ? G.act(a, label) : send(words(a), a.do === "unwatch" ? "watch" : a.do, label); }
+function ask(a, label) { document.activeElement?.blur?.(); return G ? G.act(a, label) : send(words(a), a.do === "unwatch" ? "watch" : a.do, label); }
 
 // One button press: send it, follow it, show the answer. One at a time, so nothing gets lost.
 async function send(text, kind, label) {
@@ -322,10 +322,10 @@ function findView() {
     h("div", { class: "chips" }, [30000, 50000, 100000, 300000].map(v => button(rs(v), () => { f.amount = amount.value = v.toLocaleString("en-IN"); bad.textContent = ""; save(); riskNote(); }))),
     choice("risk", RISKS, f.risk, v => { f.risk = v; save(); riskNote(); }, "Risk"), hint,
     !G && choice("pay", PAYS, f.pay, v => { f.pay = v; save(); draw(); }, "How you'll pay"),
-    bad, f.pay !== "intraday" && h("button", { class: "btn main tall", type: "submit", disabled: !!st.wait }, st.wait?.kind === "find" ? "Finding trades…" : "Find trades"));
+    bad, f.pay !== "intraday" && h("button", { class: "btn main tall", type: "submit", disabled: !!st.wait || st.finding }, st.wait?.kind === "find" || st.finding ? "Finding trades…" : "Find trades"));
   if (G) f.pay = "full";
   if (f.pay === "intraday") return [h("section", {}, form), intraday()];
-  if (st.wait?.kind === "find") return [h("section", {}, form), h("section", { class: "scan" }, h("div", { class: "beam", "aria-hidden": "true" }, Array.from({ length: 17 }, () => h("i", {}))), h("p", {}, `Reading ${Number(d.funnel[0]?.[1] || 2500).toLocaleString("en-IN")} NSE shares, then checking live prices, charts and company numbers.`))];
+  if (st.wait?.kind === "find" || st.finding) return [h("section", {}, form), h("section", { class: "scan", role: "status" }, h("div", { class: "beam", "aria-hidden": "true" }, Array.from({ length: 17 }, () => h("i", {}))), h("p", {}, G ? `Fitting the engine's scan of ${scanned(d)} NSE shares to your money and risk.` : `Reading ${Number(d.funnel[0]?.[1] || 2500).toLocaleString("en-IN")} NSE shares, then checking live prices, charts and company numbers.`))];
   return [h("section", {}, G && G.which(), form), ...found()];
 }
 
@@ -335,11 +335,14 @@ function intraday() {
     h("p", {}, "So it won't suggest any until a setup passes the same tests as the swing rule."), h("div", { class: "row" }, button("Switch to full payment", () => { st.form.pay = "full"; keep.set("form", st.form); draw(); }, "main")));
 }
 
+const scanned = d => Number(d.funnel[0]?.[1] || 2500).toLocaleString("en-IN");
 function found() {
   const d = st.desk, old = listIsOld(d.made), n = d.picks.length;
   const title = n ? `${n} ${n === 1 ? "share" : "shares"} to buy` : d.market.regime < 1 ? "The engine is waiting" : "Nothing to buy right now";
   return [
     h("section", { id: "found" }, h("h2", {}, title), h("p", { class: "soft" }, `${G ? "List" : "Scan"} from ${when(d.made)}, ${d.risk.name.replace("_", " ")} risk, ${rs(d.money.total)}.`),
+      G && h("p", { class: "soft" }, `The engine scanned ${scanned(d)} NSE shares after the close on ${dayName(d.signals)}. It scans again around 10 pm on trading days, so the shares stay the same until then. Your amount and risk change how many to buy.`),
+      G && d.passed.length > 0 && h("p", { class: "note" }, `Qualified, but not for you right now: ${d.passed.map(([x, why]) => `${x} (${plain(why)})`).join(", ")}.`),
       old && h("p", { class: "note" }, G ? "This list has expired. The next one arrives around 10 pm on trading days." : "This list has expired. Find trades again before you buy."), d.notes.map(t => h("p", { class: "note" }, plain(t))),
       !n && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
       n > 0 && st.form.pay === "later" && h("p", { class: "note" }, "Pay later doesn't raise the safe quantity, because the stop decides what you can lose. In tests, borrowing to buy 4 times as much took the worst typical fall from 25% to 77%."),
@@ -586,7 +589,7 @@ function start() {
   setInterval(tick, 1000);
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme };
-    import("./guest.js?v=2612241417").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612241425").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {
