@@ -1,6 +1,6 @@
 // One person's money: what to buy, what is held, and how it's going. Pure sums, no screen and no internet.
 // The rules are the engine's own (risk.py, desk.py, fills.py). Tests run both on the same days and compare.
-import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241602";
+import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241653";
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 export const YEAR = 252;

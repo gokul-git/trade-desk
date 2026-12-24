@@ -221,3 +221,5 @@ dialog { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 560
   main:not(.lock) { columns: 2; column-gap: 24px; padding-bottom: 60px; } main > section { break-inside: avoid; } main > .hero { border-radius: 0 0 14px 14px; } main > .note { column-span: all; }
   dialog { margin: auto; border-radius: 18px; } .wait, .toast { bottom: 24px; }
 }
+
+.lock .points + .soft { margin: -4px 0 18px; }

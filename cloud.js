@@ -1,6 +1,6 @@
 // Google sign-in and each person's private record. Only talks to Google's Firebase.
-import * as fb from "./vendor/firebase-auth.js?v=2612241602";
-import { Trouble } from "./github.js?v=2612241602";
+import * as fb from "./vendor/firebase-auth.js?v=2612241653";
+import { Trouble } from "./github.js?v=2612241653";
 
 const SAY = {
   "auth/popup-blocked": "Chrome blocked the sign-in window. Allow pop-ups for this site, then try again.",

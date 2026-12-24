@@ -1,7 +1,7 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612241602";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241602";
-import { stats } from "./book.js?v=2612241602";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, compare, dayLine, tiles, share2 } from "./draw.js?v=2612241602";
+import { Github, REPO, Trouble } from "./github.js?v=2612241653";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241653";
+import { stats } from "./book.js?v=2612241653";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, compare, dayLine, tiles, share2 } from "./draw.js?v=2612241653";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -676,7 +676,7 @@ function start() {
   setInterval(tick, 1000);
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme, split, moneyBar, moneySheet, topline, running, todo };
-    import("./guest.js?v=2612241602").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612241653").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {

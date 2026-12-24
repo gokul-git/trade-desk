@@ -1,10 +1,10 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612241602";
-import { Cloud } from "./cloud.js?v=2612241602";
-import * as book from "./book.js?v=2612241602";
-import { Trouble } from "./github.js?v=2612241602";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241602";
-import { h, change, compare } from "./draw.js?v=2612241602";
+import { CLOUD } from "./config.js?v=2612241653";
+import { Cloud } from "./cloud.js?v=2612241653";
+import * as book from "./book.js?v=2612241653";
+import { Trouble } from "./github.js?v=2612241653";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612241653";
+import { h, change, compare } from "./draw.js?v=2612241653";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 
@@ -251,8 +251,8 @@ export function guest(kit) {
     }, "main tall");
     return page(h("p", {}, `Hello${me.cloud.user.displayName ? ", " + me.cloud.user.displayName.split(" ")[0] : ""}. Before you start:`),
       h("ul", { class: "points" }, h("li", {}, "The buy list comes from a fixed rule, the same for everyone. It isn't advice for you, and nobody here is a SEBI-registered adviser."),
-        h("li", {}, `Most trades lose. Since 2012, ${pct(o.all.win, 0, false)} of signals made money. Since 2025, ${pct(o.recent.win, 0, false)}.`), h("li", {}, "You place any real order yourself, in your own broker app."),
-        h("li", {}, "The person who invited you runs this site. They could look up what you record here, so don't add anything you wouldn't share with them.")),
+        h("li", {}, `Most trades lose. Since 2012, ${pct(o.all.win, 0, false)} of signals made money. Since 2025, ${pct(o.recent.win, 0, false)}.`), h("li", {}, "You place any real order yourself, in your own broker app.")),
+      h("p", { class: "soft" }, "Other guests can't see your trades. The person who invited you runs this site and can look up your record if needed."),
       amount.box, h("label", { class: "tickbox" }, ok, h("span", {}, "I'm 18 or older. I've read this, my decisions are my own, and I know I can lose money.")), bad, begin);
   }
 
