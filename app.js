@@ -1,7 +1,7 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612241402";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241402";
-import { stats } from "./book.js?v=2612241402";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241402";
+import { Github, REPO, Trouble } from "./github.js?v=2612241417";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612241417";
+import { stats } from "./book.js?v=2612241417";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612241417";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -253,6 +253,9 @@ function sellSheet(hold) {
   sum();
 }
 
+// The friends' desk may not show live prices itself, so it opens a page that does.
+const liveLink = sym => G && h("a", { class: "btn live", href: `https://www.google.com/finance/quote/${encodeURIComponent(sym)}:NSE`, target: "_blank", rel: "noopener noreferrer", "aria-label": `See the live price of ${sym} on Google Finance` }, "See live price");
+
 // ---- charts --------------------------------------------------------------------------------
 function chartBox(sym, lines) {
   const ch = st.desk.charts?.[sym];
@@ -388,8 +391,9 @@ function pickCard(c) {
   paint();
   const reach = d.odds.all.reach, ok = a => a.filter(x => x[1]).length;
   return h("article", { class: "slip" },
-    h("header", {}, h("div", {}, h("h3", {}, c.sym), h("p", {}, c.company + (c.sector ? `, ${c.sector}` : ""))), h("div", { class: "now" }, h("b", {}, price(now)), change(q.change))),
+    h("header", {}, h("div", {}, h("h3", {}, c.sym), h("p", {}, c.company + (c.sector ? `, ${c.sector}` : ""))), h("div", { class: "now" }, h("b", {}, price(now)), change(q.change), G && q.day && h("small", { class: "closed" }, `close, ${dayName(q.day)}`))),
     h("p", { class: "state " + (good ? "go" : "") }, word2 || word),
+    liveLink(c.sym),
     more("chart-" + c.sym, "Chart", () => chartBox(c.sym, orderLines(c.limit, "Buy", c.stop, c.targets)), true),
     h("div", { class: "qty" }, h("span", {}, "Shares"), button("−", () => step(-1), "sq"), field, button("+", () => step(1), "sq")),
     later && h("div", { class: "qty" }, h("label", { for: "x-" + c.sym }, "Angel One gives", h("small", {}, "the X on the order screen")), times, h("span", { "aria-hidden": "true" }, "X")),
@@ -436,6 +440,7 @@ function holdCard({ x, q, hit, sell, gain, money }) {
   return h("article", { class: "slip" },
     h("header", {}, h("div", {}, h("h3", {}, x.sym), h("p", {}, `${x.qty} ${x.qty === 1 ? "share" : "shares"} since ${dayName(x.opened)}`)), h("div", { class: "now" }, h("b", { class: money < 0 ? "down" : "up" }, rs(money, true)), change(gain, 1))),
     h("p", { class: "state " + (sell ? "act" : "") }, hit ? `The stop at ${price(x.stop)} was reached. Check in ${BROKER} that your stop-loss order sold it. If not, sell now.` : x.sell || !/^hold/i.test(x.say) ? plain(x.say).replace(/^SELL/, "Sell") : "Hold. No reason to sell yet."),
+    liveLink(x.sym),
     steps, imagine,
     x.raised && h("p", { class: "note" }, `Your stop-loss has moved up to ${price(x.stop)}. Update the order in ${BROKER} too.`),
     x.borrowed > 0 && facts([["Borrowed", rs(x.borrowed), `costs ₹${(x.borrowed * st.desk.costs.loan).toFixed(2)} a day`]]),
@@ -458,6 +463,7 @@ function watchView() {
       const q = live(x);
       return h("article", { class: "follow" }, h("header", {}, h("h3", {}, x), h("div", { class: "now" }, h("b", {}, price(q.price)), change(q.change))),
         q.today ? dayRange(q) : h("p", { class: "soft" }, "Last close"),
+        liveLink(x),
         more("watch-" + x, "Chart", () => h("div", {}, chartBox(x, []), h("div", { class: "row" }, button(`Remove ${x}`, () => ask({ do: "unwatch", sym: x }, `Removing ${x}`))))));
     }) : h("p", {}, "Add shares to see their price and chart here. Following a share doesn't make the engine buy it.")),
     d.near.length > 0 && h("section", {}, h("h2", {}, "The engine is watching"), h("p", { class: "soft" }, "Strong shares that need one more dip to join the buy list."), nearList()),
@@ -580,7 +586,7 @@ function start() {
   setInterval(tick, 1000);
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, holdCard, holdNow, buySheet, sellSheet, results, finished, plotWidth, failed, theme };
-    import("./guest.js?v=2612241402").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612241417").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {

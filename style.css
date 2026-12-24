@@ -153,6 +153,8 @@ input::placeholder { color: var(--soft); opacity: .75; }
 .btn { display: inline-grid; place-items: center; min-height: 48px; padding: 0 18px; border: 1.5px solid var(--act); border-radius: 8px; background: none; color: var(--act); font-weight: 650; font-size: 17px; text-decoration: none; text-align: center; }
 .btn.main { background: var(--act); color: var(--act-ink); } .btn.tall { width: 100%; min-height: 56px; font-size: 19px; } .btn:active { transform: translateY(1px); } .btn:disabled { opacity: .55; }
 .btn.sq { width: 48px; padding: 0; font-size: 24px; }
+.closed { display: block; }
+.btn.live { width: 100%; min-height: 46px; margin: 0 0 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } .row .btn { flex: 1 1 auto; }
 
 .slip { background: var(--card); border-radius: 14px; padding: 16px 14px; margin-top: 14px; box-shadow: var(--shade); }
