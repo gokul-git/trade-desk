@@ -1,7 +1,7 @@
 // Your portfolio, the way a trading app shows it: Holdings, Orders, Funds and Results.
-import { rs, price, pct, charge, india, dayName, when, phases } from "./money.js?v=2612281316";
-import { stats } from "./book.js?v=2612281316";
-import { h, change, ladder, whatIf, compare } from "./draw.js?v=2612281316";
+import { rs, price, pct, charge, india, dayName, when, phases, targetLimit, stopLimit } from "./money.js?v=2612281335";
+import { stats } from "./book.js?v=2612281335";
+import { h, change, ladder, whatIf, compare } from "./draw.js?v=2612281335";
 
 export function folio(kit) {
   const { st, keep, draw, button, facts, more, dialog, plain, live, plotWidth, chartBox, orderLines, liveLink, BROKER, GUEST } = kit;
@@ -23,7 +23,7 @@ export function folio(kit) {
     let before = 0;
     return T.map((t, i) => {
       const upto = before + split[i], left = Math.max(upto - Math.max(sold, before), 0), j = ch?.h ? ch.d.findIndex((d, n) => d > x.opened && ch.h[n] >= t) : -1;
-      const at = (mine && Math.abs((H.targets?.[i] ?? 0) - t) < 0.05 && H.at[i]) || (j > -1 && ch.d[j]) || (q.today && x.opened < q.day && q.high >= t && q.day) || (q.price >= t || (mine && H.high >= t) ? true : null);
+      const at = (mine && Math.abs((H.targets?.[i] ?? 0) - t) < t * 0.002 && H.at[i]) || (j > -1 && ch.d[j]) || (q.today && x.opened < q.day && q.high >= t && q.day) || (q.price >= t || (mine && H.high >= t) ? true : null);
       before = upto;
       return { n: i + 1, price: t, part: split[i], left, at, kept: (x.kept || []).includes(i + 1), booked: split[i] > 0 && left === 0 };
     });
@@ -169,9 +169,9 @@ export function folio(kit) {
     const { x } = r, open = openAims(r), rest = x.qty - open.reduce((t, a) => t + a.left, 0), rows = [...open.map(a => [a.left, a.price]), ...(rest > 0 ? [[rest, null]] : [])];
     const box = (id, text) => { const e = h("input", { type: "checkbox", checked: ticked(id), onchange: () => { tick(id, e.checked); draw(); } }); return h("label", { class: "tickbox" }, e, h("span", {}, text)); };
     return h("div", { class: "guard" }, h("h3", {}, title || `Sell orders in ${BROKER}`),
-      h("table", { class: "gtt" }, h("thead", {}, h("tr", {}, ["Shares", "Target", "Stop trigger", "Limit"].map(t => h("th", { scope: "col" }, t)))),
-        h("tbody", {}, rows.map(([n, t]) => h("tr", {}, h("td", {}, n), h("td", {}, t ? price(t) : "none", t && h("small", {}, rs(net(x, n, t), true))), h("td", {}, price(x.stop)), h("td", {}, price(x.stop * 0.97)))))),
-      open.length > 0 && h("p", { class: "soft" }, "The small amount is the profit after charges at that target."),
+      h("table", { class: "gtt" }, h("thead", {}, h("tr", {}, ["Shares", "Target", "Stop-loss", "Profit"].map(t => h("th", { scope: "col" }, t)))),
+        h("tbody", {}, rows.map(([n, t]) => h("tr", {}, h("td", {}, n), h("td", {}, t ? price(t) : "none", t && h("small", {}, "limit " + price(targetLimit(t, x.price)))), h("td", {}, price(x.stop), h("small", {}, "limit " + price(stopLimit(x.stop, x.price)))), h("td", { class: "gain" }, t ? rs(net(x, n, t), true) : "–"))))),
+      h("p", { class: "soft" }, "The big price is the trigger. The limit is the lowest price you'll accept. Profit is after charges."),
       box(guardId(x), "The stop-loss is set"), open.some(a => !a.at) && box(aimId(x), "The profit targets are set"),
       open.length > 0 && h("p", { class: "center" }, h("button", { type: "button", class: "link", onclick: e => { document.querySelectorAll("dialog").forEach(d => d.contains(e.target) && d.close()); kit.keepOn(x, 0); } }, "No profit orders, let it run")));
   }

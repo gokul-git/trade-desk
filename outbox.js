@@ -1,6 +1,6 @@
 // What you record shows at once. It is sent in the background and ticked off when your record has it.
 // Each item carries a ticket, and the engine acts on a ticket only once, so sending it again is always safe.
-import { charge, india } from "./money.js?v=2612281316";
+import { charge, india, snap } from "./money.js?v=2612281335";
 
 const PLAN = { btst: " btst", week: " 1 week", short: " 10-15 days", long: " 15-30 days", rule: "" };
 export const words = a =>
@@ -60,7 +60,8 @@ export function compose(scan, own, items) {
   if (own) d = { ...d, money: { ...scan.money, ...own.money }, holds: own.holds, watch: own.watch, margins: own.margins, closed: own.closed, history: own.history, orders: own.orders };
   const have = new Set(d.orders.map(o => o.ticket));
   for (const x of items) if (x.state !== "failed" && !have.has(x.ticket)) d = apply(d, x.a, x.at);
-  return d;
+  const list = k => (d[k] ? { [k]: d[k].map(snap) } : {});
+  return { ...d, ...list("holds"), ...list("picks"), ...list("bigger"), ...list("ready") };
 }
 
 const nap = ms => new Promise(r => setTimeout(r, ms));

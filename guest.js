@@ -1,10 +1,10 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612281316";
-import { Cloud } from "./cloud.js?v=2612281316";
-import * as book from "./book.js?v=2612281316";
-import { Trouble } from "./github.js?v=2612281316";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612281316";
-import { h, change } from "./draw.js?v=2612281316";
+import { CLOUD } from "./config.js?v=2612281335";
+import { Cloud } from "./cloud.js?v=2612281335";
+import * as book from "./book.js?v=2612281335";
+import { Trouble } from "./github.js?v=2612281335";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount, snap } from "./money.js?v=2612281335";
+import { h, change } from "./draw.js?v=2612281335";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 
@@ -82,8 +82,8 @@ export function guest(kit) {
     st.desk = {
       version: 1, made: L.made, signals: L.signals, market: L.market, money: { total: v.total, cash: a.cash, shares: v.shares, borrowed: 0, tied: waiting(a), reserve: L.rules.reserve },
       risk: { name: d.risk, per_trade: r.profile.per_trade, most: r.profile.most, weight: r.profile.weight, widest_stop: L.rules.widest_stop }, levels: L.levels, costs: costs(),
-      picks: r.picks, passed: r.passed.map(([x, why]) => [x, why, book.whyNot(x, why, L, a, d.risk, costs())]), cautions: L.cautions, near: L.near, funnel: L.funnel, notes: L.notes, odds: L.odds, past: [], paper: null, margins: {}, watch: d.watch, symbols: L.symbols, charts: me.prices,
-      closed: a.closed, holds: a.holds.map(x => ({
+      picks: r.picks.map(snap), passed: r.passed.map(([x, why]) => [x, why, book.whyNot(x, why, L, a, d.risk, costs())]), cautions: L.cautions, near: L.near, funnel: L.funnel, notes: L.notes, odds: L.odds, past: [], paper: null, margins: {}, watch: d.watch, symbols: L.symbols, charts: me.prices,
+      closed: a.closed, holds: a.holds.map(x => snap({
         sym: x.sym, qty: x.qty, entry: x.entry, price: x.price, stop: x.stop, opened: x.opened, days: x.days, borrowed: 0, costs: x.costs, raised: !practice() && x.stop > x.first_stop * 1.005, kept: x.kept || [], sold: a.closed.filter(t => t.sym === x.sym && t.opened === x.opened).reduce((n, t) => n + t.qty, 0),
         targets: L.rules.steps.map(m => x.entry + m * (x.entry - x.first_stop)), sell: !sold.has(x.sym) && !!(x.x || x.hit), reached: !sold.has(x.sym) && !!x.hit, waiting: sold.has(x.sym),
         say: sold.has(x.sym) ? "Your practice sale goes through at the next market open." : x.hit ? `Your stop-loss of ${price(x.stop)} was reached on ${dayName(x.hit)}. Check in your broker app that it sold.` : x.x ? `Sell ${inHours(india()) ? "today" : "at the next market open"}: ${L.rules.why[x.x]}.` : "Hold" })),

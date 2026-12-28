@@ -1,8 +1,8 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612281316";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281316";
-import { Outbox, compose, words } from "./outbox.js?v=2612281316";
-import { folio } from "./folio.js?v=2612281316";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281316";
+import { Github, REPO, Trouble } from "./github.js?v=2612281335";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281335";
+import { Outbox, compose, words } from "./outbox.js?v=2612281335";
+import { folio } from "./folio.js?v=2612281335";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281335";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -756,7 +756,7 @@ function start() {
   renew();
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, live, buySheet, sellSheet, plotWidth, failed, theme, moneySheet, F, side, ownKey: () => !!peek("desk.key") };
-    import("./guest.js?v=2612281316").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612281335").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {

@@ -39,6 +39,18 @@ export function fitRisk(level, money) {
   return n >= level.most ? { per_trade: level.per_trade, most: level.most } : { per_trade: Math.min(level.per_trade * level.most / n, 0.045), most: n };
 }
 
+// NSE takes orders only in fixed price steps, bigger for dearer shares. A price off the step is rejected, so round down to one.
+const step = v => (v < 250 ? 0.01 : v <= 1000 ? 0.05 : v <= 5000 ? 0.1 : v <= 10000 ? 0.5 : v <= 20000 ? 1 : 5);
+export function onStep(v, now = v) {
+  if (!(v > 0)) return v;
+  const s = Math.max(step(v), step(now || v));
+  return Number((Math.floor(v / s + 1e-6) * s).toFixed(2));
+}
+export const snap = x => ({ ...x, ...(x.stop != null && { stop: onStep(x.stop, x.price) }), ...(x.limit != null && { limit: onStep(x.limit, x.price) }), ...(x.targets && { targets: x.targets.map(t => onStep(t, x.price)) }) });
+// The lowest price to accept once the trigger is reached: about 0.1% under a target, 3% under a stop-loss.
+export const targetLimit = (t, now) => onStep(t - (t < 250 ? Math.ceil(t / 100) / 10 : Math.ceil(t / 1000)), now);
+export const stopLimit = (v, now) => onStep(v * 0.97, now);
+
 // Booking profit in steps: a third of the shares at each target, the odd ones first.
 export const phases = n => [0, 1, 2].map(i => Math.floor(n / 3) + (i < n % 3 ? 1 : 0));
 
