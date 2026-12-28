@@ -1,6 +1,6 @@
 // One person's money: what to buy, what is held, and how it's going. Pure sums, no screen and no internet.
 // The rules are the engine's own (risk.py, desk.py, fills.py). Tests run both on the same days and compare.
-import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612241653";
+import { charge, india, dayName, price as money, rs, pct } from "./money.js?v=2612281041";
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 export const YEAR = 252;
@@ -90,11 +90,12 @@ export function setTotal(a, total) {
   last[1] = r2(a.cash + v.shares);
 }
 
+export const log = (a, day, kind, sym, text) => note(a, day, kind, sym, text);
 const note = (a, day, kind, sym, text) => { a.events.push({ day, kind, sym, text }); if (a.events.length > 120) a.events.splice(0, a.events.length - 120); };
 
 export function buy(a, k, { sym, sector = "", qty, price, stop, day, limitCash = true }) {
   const fee = charge(k, "BUY", qty * price);
-  if (limitCash && qty * price + fee > a.cash * 1.02) return `That needs ${rs(qty * price + fee)} but only ${rs(a.cash)} is free. Nothing was recorded. If you added money, set your new total under Find trades first.`;
+  if (limitCash && qty * price + fee > a.cash * 1.02) return `That needs ${rs(qty * price + fee)} but only ${rs(a.cash)} is free. Nothing was recorded. If you added money, add it under Funds first.`;
   a.cash -= qty * price + fee;
   a.holds.push({ sym, sector, qty, entry: price, stop: r2(stop), first_stop: r2(stop), told: r2(stop), price, high: price, opened: day, days: 0, costs: fee, x: 0, hit: "" });
   return "";

@@ -33,6 +33,9 @@ export class Github {
   }
 
   desk() { return this.call("/contents/calls/desk.json", { raw: true }); }
+  portfolio() { return this.call("/contents/calls/portfolio.json", { raw: true }).catch(e => { if (e.kind === "missing") return null; throw e; }); }
+  shares() { return this.call("/contents/calls/shares.json", { raw: true }); }
+  record(text, ticket) { return this.press("record.yml", { text, ticket }); }
   market() { return this.call("/contents/market.json?ref=live", { raw: true }); }
   press(file, inputs) { return this.call(`/actions/workflows/${file}/dispatches`, { method: "POST", body: { ref: "main", ...(inputs ? { inputs } : {}) } }); }
   runs(file) { return this.call(`/actions/workflows/${file}/runs?per_page=8`).then(r => r.workflow_runs || []); }
@@ -58,7 +61,7 @@ export class Github {
       looks++;
       tell(run.status === "in_progress" ? "running" : "waiting");
       if (run.status !== "completed") continue;
-      if (run.conclusion !== "success") throw new Trouble("failed", "That didn't finish on GitHub. Check My trades before you send it again.", run.html_url);
+      if (run.conclusion !== "success") throw new Trouble("failed", "That didn't finish on GitHub. Check your portfolio before you send it again.", run.html_url);
       for (let i = 0; i < 6; i++) {
         const d = await this.desk().catch(() => null);
         if (d && d.reply && d.reply.ticket === ticket) return d;
@@ -66,6 +69,6 @@ export class Github {
       }
       throw new Trouble("late", "It finished, but the answer hasn't arrived. Tap refresh.");
     }
-    throw new Trouble("late", "This is taking longer than usual and may still finish. Check My trades before you send it again.");
+    throw new Trouble("late", "This is taking longer than usual and may still finish. Check your portfolio before you send it again.");
   }
 }
