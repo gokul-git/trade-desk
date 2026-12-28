@@ -1,10 +1,10 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612281119";
-import { Cloud } from "./cloud.js?v=2612281119";
-import * as book from "./book.js?v=2612281119";
-import { Trouble } from "./github.js?v=2612281119";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612281119";
-import { h, change } from "./draw.js?v=2612281119";
+import { CLOUD } from "./config.js?v=2612281316";
+import { Cloud } from "./cloud.js?v=2612281316";
+import * as book from "./book.js?v=2612281316";
+import { Trouble } from "./github.js?v=2612281316";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612281316";
+import { h, change } from "./draw.js?v=2612281316";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 
@@ -84,7 +84,7 @@ export function guest(kit) {
       risk: { name: d.risk, per_trade: r.profile.per_trade, most: r.profile.most, weight: r.profile.weight, widest_stop: L.rules.widest_stop }, levels: L.levels, costs: costs(),
       picks: r.picks, passed: r.passed.map(([x, why]) => [x, why, book.whyNot(x, why, L, a, d.risk, costs())]), cautions: L.cautions, near: L.near, funnel: L.funnel, notes: L.notes, odds: L.odds, past: [], paper: null, margins: {}, watch: d.watch, symbols: L.symbols, charts: me.prices,
       closed: a.closed, holds: a.holds.map(x => ({
-        sym: x.sym, qty: x.qty, entry: x.entry, price: x.price, stop: x.stop, opened: x.opened, days: x.days, borrowed: 0, costs: x.costs, raised: !practice() && x.stop > x.first_stop * 1.005,
+        sym: x.sym, qty: x.qty, entry: x.entry, price: x.price, stop: x.stop, opened: x.opened, days: x.days, borrowed: 0, costs: x.costs, raised: !practice() && x.stop > x.first_stop * 1.005, kept: x.kept || [], sold: a.closed.filter(t => t.sym === x.sym && t.opened === x.opened).reduce((n, t) => n + t.qty, 0),
         targets: L.rules.steps.map(m => x.entry + m * (x.entry - x.first_stop)), sell: !sold.has(x.sym) && !!(x.x || x.hit), reached: !sold.has(x.sym) && !!x.hit, waiting: sold.has(x.sym),
         say: sold.has(x.sym) ? "Your practice sale goes through at the next market open." : x.hit ? `Your stop-loss of ${price(x.stop)} was reached on ${dayName(x.hit)}. Check in your broker app that it sold.` : x.x ? `Sell ${inHours(india()) ? "today" : "at the next market open"}: ${L.rules.why[x.x]}.` : "Hold" })),
     };
@@ -145,6 +145,8 @@ export function guest(kit) {
       }
     } else if (a.do === "add") {
       if (await change_(() => setCash(box, box.cash + a.amount))) { st.form.add = ""; draw(); say("Your portfolio money is updated."); }
+    } else if (a.do === "keep") {
+      if (await change_(() => { const x = box.holds.find(y => y.sym === a.sym); if (x) x.kept = [1, 2, 3].filter(n => (x.kept || []).includes(n) || n <= (a.target || 3)); })) say(`Noted. You're keeping ${a.sym}.`);
     } else if (a.do === "watch" || a.do === "unwatch") {
       if (await change_(() => { me.data.watch = a.do === "watch" ? [...me.data.watch, a.sym] : me.data.watch.filter(x => x !== a.sym); }, [a.sym])) say(`${a.sym} is ${a.do === "watch" ? "on" : "off"} your watchlist.`);
     } else if (a.do === "bought") {
@@ -175,10 +177,10 @@ export function guest(kit) {
         if (await change_(() => { a.orders.push({ id: a.next++, do: "buy", sym: c.sym, sector: c.sector || "", qty: n, limit: c.limit, stop: c.stop, ...book.timing() }); })) { document.querySelector("dialog")?.close(); F.show("orders"); say(`Practice order placed for ${n} ${c.sym}.`); }
       }, "main")));
   }
-  function practiceSell(x) {
-    const d = dialog(`Practice sell ${x.sym}`, h("p", {}, `All ${x.qty} ${x.qty === 1 ? "share" : "shares"}, ${nextFill()}.`), h("div", { class: "row" }, button("Cancel", () => d.close()), button("Place practice order", async () => {
+  function practiceSell(x, qty = x.qty) {
+    const d = dialog(`Practice sell ${x.sym}`, h("p", {}, `${qty === x.qty ? "All " : ""}${qty} ${qty === 1 ? "share" : "shares"}, ${nextFill()}.`), h("div", { class: "row" }, button("Cancel", () => d.close()), button("Place practice order", async () => {
       d.close();
-      if (await change_(() => { acct().orders.push({ id: acct().next++, do: "sell", sym: x.sym, qty: x.qty, ...book.timing() }); })) say(`Practice sale placed for ${x.sym}.`);
+      if (await change_(() => { acct().orders.push({ id: acct().next++, do: "sell", sym: x.sym, qty, ...book.timing() }); })) say(`Practice sale placed for ${x.sym}.`);
     }, "main")));
   }
   const cancel = o => change_(() => { acct().orders = acct().orders.filter(x => x.id !== o.id); }).then(ok => ok && say(`Order for ${o.sym} cancelled.`));
@@ -220,6 +222,9 @@ export function guest(kit) {
     const o = acct().orders.find(y => y.do === "sell" && y.sym === x.sym);
     return o ? button("Cancel the sale", () => { document.querySelector("dialog")?.close(); cancel(o); }) : button("Practice sell", () => practiceSell(x), sell ? "main" : "");
   }
+
+  // The answer to "did you book profit?"
+  const bookPart = (x, n, p, done) => (practice() ? button(`Practice sell ${n}`, () => { done?.(); practiceSell(x, n); }, "main") : button("Yes, I sold", () => { done?.(); sellSheet(x, { qty: n, price: p }); }, "main"));
 
   // ---- Portfolio ----
   const SIDE = { buy: "bought", sell: "sold" }, DID = { bought: "bought", sold: "sold", stop: "sold" };
@@ -323,5 +328,5 @@ export function guest(kit) {
     }, "main")));
   }
   const refresh = quiet => (me.phase === "in" ? load(quiet) : undefined);
-  return { start, door, act, view, which, word, buyButton, sellButton, settings, status, refresh, wantsGuard: () => !practice() };
+  return { start, door, act, view, which, word, buyButton, sellButton, book: bookPart, settings, status, refresh, wantsGuard: () => !practice() };
 }

@@ -1,5 +1,5 @@
 // The pictures: price ladder, candles, the day's line, and bars. Plain SVG, no outside code.
-import { rs, price, pct, dayName, clock } from "./money.js?v=2612281119";
+import { rs, price, pct, dayName, clock } from "./money.js?v=2612281316";
 
 export function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);

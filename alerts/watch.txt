@@ -1,0 +1,141 @@
+// Trade desk alerts. Runs in your own Google account and emails you when a share you hold crosses a
+// target or its stop-loss, when it's time to sell, and once more if you haven't said that you booked.
+// It reads your holdings and never places an order. Your key is in it, so don't share this script.
+//
+// To switch it on: choose "start" above and press Run. To switch it off: choose "stop" and press Run.
+
+var KEY = "PASTE-YOUR-KEY";
+var REPO = "https://api.github.com/repos/gokul-git/Automated_Trading_Engine_GG";
+var DESK = "https://gokul-git.github.io/trade-desk/";
+
+function start() {
+  stop();
+  PropertiesService.getScriptProperties().deleteAllProperties();
+  var own = record();
+  if (!own) throw new Error("Your key didn't open your record. Copy the script again from the trade desk.");
+  ScriptApp.newTrigger("check").timeBased().everyMinutes(5).create();
+  mail("Trade desk alerts are on", ["I'll look at your shares every 5 minutes while the market is open, and email you when one crosses a target or its stop-loss.",
+    own.holds.length ? "Watching now: " + own.holds.map(function (h) { return h.sym; }).join(", ") + "." : "You have no shares recorded yet. I'll watch each one you record."]);
+}
+
+function stop() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+}
+
+// ---- every 5 minutes ----
+function check() {
+  var t = india(new Date().getTime());
+  if (t.weekday === 0 || t.weekday === 6 || t.min < 556 || t.min > 935) return;             // 9:16 am to 3:35 pm
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try { look(t); } finally { lock.releaseLock(); }
+}
+
+function look(t) {
+  var box = PropertiesService.getScriptProperties(), told = JSON.parse(box.getProperty("told") || "{}"), own = record();
+  if (!own) {
+    if (told.key !== t.day) { told.key = t.day; mail("Trade desk alerts have stopped", ["Your key no longer opens your record, so I can't see your shares. Make a new key on your trade desk, then set the alerts up again."]); }
+    return box.setProperty("told", JSON.stringify(told));
+  }
+  var now = prices(own.holds, t, box), news = [], keep = { key: told.key };
+  own.holds.forEach(function (h) {
+    var id = h.sym + "|" + h.opened + "|", q = now[h.sym];
+    Object.keys(told).forEach(function (k) { if (k.indexOf(id) === 0) keep[k] = told[k]; });
+    var once = function (what, day) { var k = id + what; if (keep[k] === (day || 1)) return false; keep[k] = day || 1; return true; };
+    if (h.sell && once("sell", t.day)) news.push([h.sym + ": time to sell", String(h.say).replace(/[*`]/g, "") + "."]);
+    if (!q) return;
+    var at = " It's at " + money(q.price) + " now.";
+    if (h.stop && q.low <= h.stop) {
+      if (once("stop" + h.stop, t.day)) news.push([h.sym + " reached its stop-loss (" + money(h.stop) + ")", "It fell to " + money(q.low) + "." + at + " Check in Angel One that your stop-loss order sold it. If not, sell now."]);
+      return;
+    }
+    var sold = h.sold || 0, before = 0, open = [];
+    parts(h.qty + sold).forEach(function (n, i) {
+      var upto = before + n, left = Math.max(upto - Math.max(sold, before), 0), price = (h.targets || [])[i], key = "t" + (i + 1) + "/" + (h.hold || 0);
+      before = upto;
+      if (!price || !left || (h.kept || []).indexOf(i + 1) >= 0) return;
+      if (q.high >= price || keep[id + key]) open.push({ n: i + 1, left: left, price: price, first: once(key) });
+    });
+    var fresh = open.filter(function (a) { return a.first; }), n = open.reduce(function (s, a) { return s + a.left; }, 0);
+    var plan = "Your plan is to sell " + (n === h.qty ? (n === 1 ? "your share" : "all " + n) : n + " of your " + h.qty + " shares") + " here. ";
+    if (fresh.length) {
+      news.push([h.sym + " crossed " + names(fresh), "It went up to " + money(q.high) + "." + at + " " + plan + "Did you book profit? If your profit order sold them, record the sale on your desk. If not, sell in Angel One, or tell the desk that you're keeping them."]);
+      if (t.min < 890) keep[id + "ask"] = t.day;
+    } else if (open.length && t.min >= 890 && keep[id + "ask"] === t.day) {                 // 2:50 pm, once
+      keep[id + "ask"] = 0;
+      news.push([h.sym + ": did you book profit?", "It crossed " + names(open) + " today, and no sale is recorded." + at + " " + plan + "The market closes at 3:30 pm."]);
+    }
+    if (h.hold && h.hold - h.days <= 1 && t.min >= 870 && once("last", t.day)) news.push([h.sym + ": last day of your plan", "You planned to hold it for " + h.plan + "." + at + " Sell before 3:30 pm, or change the plan on your desk."]);
+  });
+  box.setProperty("told", JSON.stringify(keep));                                            // before the email, so a slow email is never sent twice
+  if (news.length) mail(news[0][0] + (news.length > 1 ? ", and " + (news.length - 1) + " more" : ""), news.map(function (x) { return x[0] + ". " + x[1]; }));
+}
+
+// ---- where the numbers come from ----
+function record() {
+  var r = github("/contents/calls/portfolio.json");
+  if (r.code === 200) return JSON.parse(r.text);
+  if (r.code === 401 || r.code === 403 || r.code === 404) return null;
+  throw new Error("GitHub answered " + r.code + ". Trying again in 5 minutes.");
+}
+
+// The latest price, and the highest and lowest since you bought, from five-minute prices of today.
+function prices(holds, t, box) {
+  var out = {}, answers = [];
+  if (!holds.length) return out;
+  try {
+    answers = UrlFetchApp.fetchAll(holds.map(function (h) { return { url: "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(h.sym + ".NS") + "?interval=5m&range=1d", muteHttpExceptions: true, headers: { "User-Agent": "Mozilla/5.0" } }; }));
+  } catch (e) { answers = []; }
+  holds.forEach(function (h, i) {
+    try {
+      var c = JSON.parse(answers[i].getContentText()).chart.result[0], q = c.indicators.quote[0], from = Date.parse(h.since || h.opened + "T15:30:00+05:30"), x = null;
+      c.timestamp.forEach(function (s, j) {
+        if (s * 1000 < from || india(s * 1000).day !== t.day || !(q.high[j] > 0)) return;
+        x = { price: q.close[j] || (x && x.price), high: Math.max(q.high[j], x ? x.high : 0), low: Math.min(q.low[j], x ? x.low : Infinity) };
+      });
+      if (x && x.price) out[h.sym] = x;
+      else out[h.sym] = null;                                                               // it answered, and there's nothing since you bought
+    } catch (e) { /* no answer for this share */ }
+  });
+  if (Object.keys(out).length < holds.length) backup(holds, t, box, out);
+  return out;
+}
+
+// Yahoo sometimes refuses. Then the trading engine fetches the prices, and the next check reads them.
+function backup(holds, t, box, out) {
+  var r = github("/contents/market.json?ref=live"), m = r.code === 200 ? JSON.parse(r.text) : null, age = m ? (new Date().getTime() - Date.parse(m.made)) / 60000 : 999;
+  if (age > 12 && Number(box.getProperty("pressed") || 0) < new Date().getTime() - 12 * 60000) {
+    box.setProperty("pressed", String(new Date().getTime()));
+    github("/actions/workflows/market.yml/dispatches", { ref: "main" });
+  }
+  if (!m || age > 30) return;
+  holds.forEach(function (h) {
+    var q = m.quotes[h.sym], x = (m.hits || {})[h.sym];
+    if (h.sym in out || !q || !q.today) return;
+    if (x && x.opened === h.opened) out[h.sym] = { price: q.price, high: Math.max(x.high, q.price), low: Math.min(x.low || q.price, q.price) };
+    else out[h.sym] = { price: q.price, high: h.opened < t.day ? q.high : q.price, low: h.opened < t.day ? q.low : q.price };
+  });
+}
+
+function github(path, body) {
+  var r = UrlFetchApp.fetch(REPO + path, { method: body ? "post" : "get", contentType: "application/json", payload: body ? JSON.stringify(body) : undefined, muteHttpExceptions: true,
+    headers: { Authorization: "Bearer " + KEY, Accept: body ? "application/vnd.github+json" : "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" } });
+  return { code: r.getResponseCode(), text: r.getContentText() };
+}
+
+// ---- small helpers ----
+function mail(subject, lines) {
+  var safe = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), name: "Trade desk", subject: subject, body: lines.join("\n\n") + "\n\nOpen your desk: " + DESK,
+    htmlBody: lines.map(function (x) { return "<p>" + safe(x) + "</p>"; }).join("") + "<p><a href=\"" + DESK + "\">Open your desk</a></p>" });
+}
+function parts(n) { return [0, 1, 2].map(function (i) { return Math.floor(n / 3) + (i < n % 3 ? 1 : 0); }); }
+function names(list) { return list.length === 1 ? "target " + list[0].n + " (" + money(list[0].price) + ")" : "targets " + list.slice(0, -1).map(function (a) { return a.n; }).join(", ") + " and " + list[list.length - 1].n; }
+function money(v) {
+  var s = Number(v).toFixed(2).split("."), n = s[0], tail = n.slice(-3), head = n.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ",");
+  return (head ? head + "," : "") + tail + "." + s[1];
+}
+function india(ms) {
+  var d = new Date(ms + 5.5 * 3600000);
+  return { day: d.toISOString().slice(0, 10), weekday: d.getUTCDay(), min: d.getUTCHours() * 60 + d.getUTCMinutes() };
+}

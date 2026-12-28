@@ -1,8 +1,8 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612281119";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281119";
-import { Outbox, compose, words } from "./outbox.js?v=2612281119";
-import { folio } from "./folio.js?v=2612281119";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281119";
+import { Github, REPO, Trouble } from "./github.js?v=2612281316";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281316";
+import { Outbox, compose, words } from "./outbox.js?v=2612281316";
+import { folio } from "./folio.js?v=2612281316";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281316";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -220,10 +220,12 @@ function moneySheet(way = "add") {
 
 // How long to hold, with what testing showed.
 function pickPeriod(value, pick) {
-  const K = st.desk.kinds, order = ["btst", "week", "short", "long", "rule"], line = h("p", { class: "soft" });
-  const tell_ = v => { const k = K[v], a = k.all, r = k.recent; line.textContent = `${v === "rule" ? "Sells when the share loses strength, usually after about 6 weeks. The best tested of the five. " : v === "btst" ? "Buy today, sell tomorrow. " : ""}After charges, ${pct(a.win, 0, false)} of past signals made money, average ${pct(a.avg)}. Since 2025: ${pct(r.win, 0, false)}, average ${pct(r.avg)}.`; };
+  const K = st.desk.kinds, order = ["btst", "week", "short", "long", "rule"], line = h("p", { class: "soft" }), year = h("p", { class: "year" });
+  const tell_ = v => { const k = K[v], a = k.all, r = k.recent; line.textContent = `${v === "rule" ? "Sells when the share loses strength, usually after about 6 weeks. The best tested of the five. " : v === "btst" ? "Buy today, sell tomorrow. " : ""}After charges, ${pct(a.win, 0, false)} of past signals made money, average ${pct(a.avg)}. Since 2025: ${pct(r.win, 0, false)}, average ${pct(r.avg)}.`;
+    const y = k.year;
+    year.replaceChildren(...(y ? [h("b", {}, `In tests, ₹50,000 at High risk ${y.all < 0 ? "lost" : "made"} ${pct(Math.abs(y.all), 1, false)} a year`), ` this way since 2012, and ${y.recent < 0 ? "lost" : "made"} ${pct(Math.abs(y.recent), 1, false)} a year since 2025.`] : [])); };
   tell_(value);
-  return h("div", { class: "period" }, choice("hold", order.map(v => [v, K[v].label.replace(" to ", "–")]), value, v => { pick(v); tell_(v); }, "How long to hold"), line);
+  return h("div", { class: "period" }, choice("hold", order.map(v => [v, K[v].label.replace(" to ", "–")]), value, v => { pick(v); tell_(v); }, "How long to hold"), year, line);
 }
 
 // ---- record a purchase or a sale -----------------------------------------------------------
@@ -308,8 +310,8 @@ function fixSheet(x) {
     } }, "I never bought this. Remove it")));
 }
 
-function sellSheet(hold) {
-  const now = live(hold.sym, hold), qty = number("Shares sold", hold.qty, { inputmode: "numeric" }), got = number("Price got each", paise(now.price));
+function sellSheet(hold, part = {}) {
+  const now = live(hold.sym, hold), qty = number("Shares sold", part.qty ?? hold.qty, { inputmode: "numeric" }), got = number("Price got each", paise(part.price ?? now.price));
   const out = h("p", { class: "sum" }), bad = h("p", { class: "bad", role: "alert" });
   const sum = () => {
     bad.textContent = "";
@@ -325,12 +327,25 @@ function sellSheet(hold) {
     if (wrong) { bad.textContent = wrong; return; }
     d.close();
     ask({ do: "sold", sym: hold.sym, qty: n, price: p }, `Recording the sale of ${n} ${hold.sym}`);
-    if (!G) { const made = st.desk.closed.at(-1)?.pnl; tell(`${hold.sym} sold`, [`${n} at ${price(p)}. Result after charges: ${rs(made ?? 0, true)}.`, `Cancel its stop-loss order in ${BROKER}${n < hold.qty ? ` and place a new one for the ${hold.qty - n} you still hold` : ""}.`]); }
+    if (!G) { const made = st.desk.closed.at(-1)?.pnl; tell(`${hold.sym} sold`, [`${n} at ${price(p)}. Result after charges: ${rs(made ?? 0, true)}.`, n < hold.qty ? `You still hold ${hold.qty - n}. If one stop-loss order covered all ${hold.qty}, change it to ${hold.qty - n}.` : `Cancel any order still open for it in ${BROKER}.`]); }
   };
   const d = dialog(`Sold ${hold.sym}`, h("p", { class: "soft" }, `Sell in ${BROKER} first. This only writes it down.`), h("div", { class: "two" }, qty.box, got.box), out, bad,
     h("div", { class: "row" }, button("Cancel", () => d.close()), button("Save sale", save, "main")));
   d.addEventListener("input", sum);
   sum();
+}
+
+// A different plan for a share you hold: its targets move with it.
+function planSheet(x) {
+  const K = st.desk.kinds, was = Object.keys(K).find(k => K[k].days === (x.hold || 0)) || "rule"; let plan = was;
+  const d = dialog(`How long to hold ${x.sym}`, pickPeriod(was, v => { plan = v; }), h("p", { class: "soft" }, "The stop-loss stays the same. The targets change with the plan."),
+    h("div", { class: "row" }, button("Cancel", () => d.close()), button("Save plan", () => {
+      if (!d.open) return;
+      d.close();
+      if (plan === was) return;
+      ask({ do: "plan", sym: x.sym, hold: plan });
+      say(`${x.sym}: ${K[plan].label.replace(" to ", "–").replace(/^U/, "u")}. Its targets have changed.`);
+    }, "main")));
 }
 
 // The friends' desk may not show live prices itself, so it opens a page that does.
@@ -536,6 +551,10 @@ const checks = list => h("ul", { class: "checks" }, list.map(([t, yes]) => h("li
 // ---- Portfolio -----------------------------------------------------------------------------
 const F = folio({ st, keep, button, facts, more, dialog, plain, live, plotWidth, chartBox, orderLines, liveLink, BROKER, GUEST, moneySheet, draw: () => draw(), go: t => go(t), wantsGuard: () => (G ? G.wantsGuard() : true),
   sellButton: (x, sell) => (G ? G.sellButton(x, sell) : button("I sold it", () => sellSheet(x), sell ? "main" : "")),
+  book: (x, n, p, done) => (G ? G.book(x, n, p, done) : button("Yes, I sold", () => { done?.(); sellSheet(x, { qty: n, price: p }); }, "main")),
+  keepOn: (x, target) => { ask({ do: "keep", sym: x.sym, target }); if (!G) say(target ? `Noted. You're keeping ${x.sym}.` : `Noted. ${x.sym} runs without profit orders.`); },
+  alerts: () => !GUEST && !keep.get("alerts") && h("p", {}, "Want to know the moment a target is crossed? ", h("a", { href: (JOIN ? "../" : "") + "alerts/" }, "Set up phone alerts"), "."),
+  planLink: x => !G && st.desk.kinds && !x.pending && h("p", {}, h("button", { type: "button", class: "link", onclick: () => planSheet(x) }, "Change how long to hold")),
   moreButton: x => !G && button("Bought more", () => buySheet({ sym: x.sym, qty: "", price: live(x.sym, x).price })),
   fixLink: x => !G && h("p", { class: "center" }, h("button", { type: "button", class: "link", onclick: () => fixSheet(x) }, "Correct a typing mistake")) });
 
@@ -545,8 +564,8 @@ function myOrders() {
   const have = new Set(st.desk.orders.map(o => o.ticket)), clock_ = at => when(at).replace(/^.*, /, "");
   const text = o => (["bought", "sold", "fix"].includes(o.do) ? `${o.qty} × ${price(o.price)}${PLAN_NAME[o.hold] && o.do === "bought" ? `, ${PLAN_NAME[o.hold]}` : ""}${o.pnl != null ? `, result ${rs(o.pnl, true)}` : ""}` : o.do === "remove" ? "Purchase taken back" : "");
   const line = o => { const amount = o.do === "add" ? o.moved ?? o.amount : o.moved; return { do: amount < 0 ? "take" : o.do === "cash" ? "add" : o.do, title: o.sym || (amount < 0 ? "Money taken out" : "Money added"), line: o.sym ? text(o) : rs(Math.abs(amount ?? 0)) }; };
-  const sent = st.desk.orders.filter(o => !["watch", "unwatch", "margin"].includes(o.do)).map(o => ({ at: o.at, time: clock_(o.at), state: o.ok ? "saved" : "refused", why: o.ok ? "" : plain(o.text), ...line(o) }));
-  const mine = outbox.items.filter(x => !have.has(x.ticket) && !["watch", "unwatch"].includes(x.a.do)).map(x => { const at = new Date(x.at + 5.5 * 3600e3).toISOString().slice(0, 19) + "+05:30"; return { at, time: clock_(at), state: x.state === "failed" ? "failed" : "saving", why: x.why, ...line({ ...x.a, moved: x.a.amount }),
+  const sent = st.desk.orders.filter(o => !["watch", "unwatch", "margin", "keep", "plan"].includes(o.do)).map(o => ({ at: o.at, time: clock_(o.at), state: o.ok ? "saved" : "refused", why: o.ok ? "" : plain(o.text), ...line(o) }));
+  const mine = outbox.items.filter(x => !have.has(x.ticket) && (x.state === "failed" || !["watch", "unwatch", "keep", "plan"].includes(x.a.do))).map(x => { const at = new Date(x.at + 5.5 * 3600e3).toISOString().slice(0, 19) + "+05:30"; return { at, time: clock_(at), state: x.state === "failed" ? "failed" : "saving", why: x.why, ...line({ ...x.a, moved: x.a.amount }),
     act: x.state === "failed" && [button("Discard", () => outbox.drop(x.ticket)), button("Try again", () => outbox.again(x.ticket), "main")] }; });
   return [...sent, ...mine].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
@@ -629,6 +648,7 @@ function theme(v) { v === "auto" ? delete document.documentElement.dataset.theme
 function settings() {
   const d = dialog("Settings", choice("theme", [["auto", "Same as phone"], ["light", "Light"], ["dark", "Dark"]], keep.get("theme") || "auto", v => { keep.set("theme", v); theme(v); }, "Colours"), h("p", {}, "This phone holds a key to your private repository."), facts([["Engine's last scan", when(st.desk.made)], ["Last prices", st.market ? when(st.market.made) : "none yet"]]),
     h("p", { class: "soft" }, "While the market is open, prices refresh when you open this page, every 10 minutes while you keep it open, and when you tap refresh."),
+    h("div", { class: "row" }, h("a", { class: "btn", href: (JOIN ? "../" : "") + "alerts/" }, "Phone alerts for targets and stops")),
     h("div", { class: "row" }, h("a", { class: "btn", href: `https://github.com/${REPO}`, target: "_blank", rel: "noopener noreferrer" }, "Open repository"), OWN ? button("Invite friends and family", () => side("practice", "settings")) : h("a", { class: "btn", href: "join/" }, "Invite friends and family"), button("Remove key from this phone", () => { d.close(); forget(); })),
     h("div", { class: "row" }, button("Done", () => d.close(), "main")));
 }
@@ -702,7 +722,7 @@ function draw() {
     later = true; drawTop(); swapWait(); return;
   }
   later = false;
-  const y = app.dataset.tab === st.tab ? scrollY : 0, alarm = outbox.failed.length > 0 || st.desk.holds.some(x => F.holdNow(x).sell);
+  const y = app.dataset.tab === st.tab ? scrollY : 0, alarm = outbox.failed.length > 0 || st.desk.holds.some(x => { const r = F.holdNow(x); return r.sell || F.crossed(r).length; });
   let view;
   try { view = VIEWS[st.tab](); } catch (e) { console.error(e); view = [h("p", { class: "note strong" }, "This screen couldn't be shown. Tap refresh.")]; }
   app.replaceChildren(topBar(), h("nav", {}, TABS.map(([id, t]) => h("button", { type: "button", "aria-current": st.tab === id ? "page" : null, onclick: () => go(id) }, icon(id), t, id === "trades" && alarm && h("span", { class: "alarm" }, h("span", { class: "sr" }, "needs attention"))))),
@@ -736,7 +756,7 @@ function start() {
   renew();
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, live, buySheet, sellSheet, plotWidth, failed, theme, moneySheet, F, side, ownKey: () => !!peek("desk.key") };
-    import("./guest.js?v=2612281119").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612281316").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {

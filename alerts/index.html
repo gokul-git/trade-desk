@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Phone alerts</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css?v=2612281316">
+</head>
+<body>
+<main class="lock">
+<h1>Phone alerts</h1>
+<p>Get an email within about 5 minutes when a share you hold crosses a target or its stop-loss, even when this site is closed. If you haven't recorded a sale by 2:50 pm, it asks once more.</p>
+<p class="soft">It runs free in your own Google account and never places an order. Setting it up takes about 5 minutes, once. A computer makes this easier.</p>
+<ol class="steps">
+<li><button type="button" class="btn main" id="copy">Copy my alert script</button><p id="said" class="soft" role="status"></p></li>
+<li><a class="btn" href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">Open Google Apps Script</a> Sign in with the Gmail you read on your phone.</li>
+<li>Delete the few lines already there, paste, and press the <b>Save</b> icon.</li>
+<li>In the bar above the script, choose <b>start</b> from the list, then press <b>Run</b>.</li>
+<li>Google asks for permission. Choose <b>Review permissions</b> and your account. It warns that it hasn't verified the app, because you've just made it yourself. Choose <b>Advanced</b>, then <b>Go to Untitled project</b>, then <b>Allow</b>.</li>
+<li>An email called “Trade desk alerts are on” arrives within a minute. If it doesn't show on your phone, switch on notifications in the Gmail app.</li>
+</ol>
+<p class="note">The script contains your GitHub key. Keep it in your own Google account and don't send it to anyone.</p>
+<p class="soft">To stop the alerts, choose <b>stop</b> from the same list and press Run. When your key expires, the script emails you. Make a new key, then do these steps again.</p>
+<p><a href="../">Back to my desk</a></p>
+</main>
+<script type="module" src="alerts.js?v=2612281316"></script>
+</body>
+</html>

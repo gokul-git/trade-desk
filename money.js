@@ -39,6 +39,9 @@ export function fitRisk(level, money) {
   return n >= level.most ? { per_trade: level.per_trade, most: level.most } : { per_trade: Math.min(level.per_trade * level.most / n, 0.045), most: n };
 }
 
+// Booking profit in steps: a third of the shares at each target, the odd ones first.
+export const phases = n => [0, 1, 2].map(i => Math.floor(n / 3) + (i < n % 3 ? 1 : 0));
+
 export const validTimes = t => isFinite(t) && t > 1 && t <= 6;
 
 // "50,000", "₹50000", "50k", "1.5 lakh"

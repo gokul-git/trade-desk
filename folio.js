@@ -1,7 +1,7 @@
 // Your portfolio, the way a trading app shows it: Holdings, Orders, Funds and Results.
-import { rs, price, pct, charge, india, dayName, when } from "./money.js?v=2612281119";
-import { stats } from "./book.js?v=2612281119";
-import { h, change, ladder, whatIf, compare } from "./draw.js?v=2612281119";
+import { rs, price, pct, charge, india, dayName, when, phases } from "./money.js?v=2612281316";
+import { stats } from "./book.js?v=2612281316";
+import { h, change, ladder, whatIf, compare } from "./draw.js?v=2612281316";
 
 export function folio(kit) {
   const { st, keep, draw, button, facts, more, dialog, plain, live, plotWidth, chartBox, orderLines, liveLink, BROKER, GUEST } = kit;
@@ -15,6 +15,40 @@ export function folio(kit) {
     return { x, q, hit, sell: hit || x.sell, gain: q.price / x.entry - 1 - x.costs / (x.qty * x.entry), money: x.qty * (q.price - x.entry) - x.costs, put: x.qty * x.entry, worth: x.qty * q.price, today: from ? x.qty * (q.price - from) : 0, move: from ? q.price / from - 1 : null };
   }
   const all = () => st.desk.holds.map(holdNow);
+
+  // ---- booking profit: a part of the shares at each target ----
+  // `at` says when a target was first crossed: a time, a day, or true if only the price shows it.
+  function aims({ x, q }) {
+    const T = x.targets || [], H = st.market?.hits?.[x.sym], mine = H?.opened === x.opened, ch = st.desk.charts?.[x.sym], split = phases(x.qty + (x.sold || 0)), sold = x.sold || 0;
+    let before = 0;
+    return T.map((t, i) => {
+      const upto = before + split[i], left = Math.max(upto - Math.max(sold, before), 0), j = ch?.h ? ch.d.findIndex((d, n) => d > x.opened && ch.h[n] >= t) : -1;
+      const at = (mine && Math.abs((H.targets?.[i] ?? 0) - t) < 0.05 && H.at[i]) || (j > -1 && ch.d[j]) || (q.today && x.opened < q.day && q.high >= t && q.day) || (q.price >= t || (mine && H.high >= t) ? true : null);
+      before = upto;
+      return { n: i + 1, price: t, part: split[i], left, at, kept: (x.kept || []).includes(i + 1), booked: split[i] > 0 && left === 0 };
+    });
+  }
+  const crossed = r => (r.sell || r.x.waiting || r.x.pending ? [] : aims(r).filter(a => a.at && a.left > 0 && !a.kept));       // still waiting for your answer
+  const net = (x, n, p) => n * (p - x.entry) - x.costs * n / x.qty - charge(st.desk.costs, "SELL", n * p);
+  const atWhen = at => (at === true ? "" : at.includes("T") ? (at.slice(0, 10) === india().day ? ` at ${when(at)}` : ` on ${when(at)}`) : at === india().day ? " today" : ` on ${dayName(at)}`);
+  const whichOnes = c => (c.length === 1 ? `target ${c[0].n} (${price(c[0].price)})${atWhen(c[0].at)}` : `targets ${c.slice(0, -1).map(a => a.n).join(", ")} and ${c.at(-1).n}`);
+
+  // "It crossed target 1. Did you book profit?"
+  function askBox(r, close) {
+    const c = crossed(r), { x, q } = r;
+    if (!c.length) return null;
+    const n = c.reduce((t, a) => t + a.left, 0), last = c.at(-1), top = st.market?.hits?.[x.sym], high = top?.opened === x.opened && top.high > last.price ? ` It went up to ${price(top.high)}.` : "", all = n === x.qty;
+    return h("div", { class: "goal ask" }, h("h3", {}, `${x.sym} crossed ${whichOnes(c)}. Did you book profit?`),
+      h("p", {}, `The plan was to sell ${all ? (n === 1 ? "your share" : `all ${n}`) : `${n} of your ${x.qty} shares`} there.${high} The price is ${price(q.price)} now, and selling ${n} at that ${net(x, n, q.price) < 0 ? "loses" : "makes"} about ${rs(Math.abs(net(x, n, q.price)))} after charges.`),
+      !x.hold && !GUEST && h("p", { class: "soft" }, "This share is held until it weakens. In past tests, that made more when nothing was sold early."),
+      h("div", { class: "row" }, button("No, keep holding", () => { close?.(); kit.keepOn(x, last.n); }), kit.book(x, n, c.length === 1 && c[0].at !== true ? c[0].price : q.price, close)));
+  }
+  function askSheet(sym) {
+    const x = st.desk.holds.find(y => y.sym === sym), d = x && dialog(sym, askBox(holdNow(x), () => d.close()), h("p", { class: "center" }, h("button", { type: "button", class: "link", onclick: () => { d.close(); sheet(sym); } }, "See the chart and all targets")));
+  }
+  // What each target is for, and how it went.
+  const aimList = r => { const L = aims(r).filter(a => a.part > 0); return L.length > 0 && h("div", { class: "aims" }, h("h3", {}, "Booking profit"), h("ul", {}, L.map(a => h("li", {}, h("b", {}, `Target ${a.n}`), h("span", {}, `${price(a.price)}, sell ${a.part}`),
+    a.booked ? h("em", { class: "flag ok" }, "Booked") : a.kept ? h("em", { class: "flag" }, "Keeping") : a.at ? h("em", { class: "flag ask" }, `Crossed${atWhen(a.at)}`) : h("small", {}, `${pct(a.price / r.q.price - 1)} away`))))); };
 
   // ---- money: in shares, kept safe, free to trade ----
   function split(extra = 0) {
@@ -54,23 +88,26 @@ export function folio(kit) {
 
   // ---- Holdings ----
   const SORTS = { new: ["Newest first", (a, b) => (b.x.opened > a.x.opened ? 1 : b.x.opened < a.x.opened ? -1 : b.i - a.i)], up: ["Biggest profit", (a, b) => b.money - a.money], down: ["Biggest loss", (a, b) => a.money - b.money], big: ["Largest", (a, b) => b.worth - a.worth], az: ["A to Z", (a, b) => a.x.sym.localeCompare(b.x.sym)] };
-  const guardId = x => [x.sym, x.opened, x.qty, x.stop].join("|");
-  const guarded = x => (keep.get("guards") || []).includes(guardId(x));
-  function guard(x, on) { const now = (keep.get("guards") || []).filter(i => i !== guardId(x)); keep.set("guards", (on ? [...now, guardId(x)] : now).slice(-60)); }
+  // Ticks are remembered for one stop-loss price and one set of targets, so a change asks again. Selling a part doesn't.
+  const guardId = x => [x.sym, x.opened, x.qty + (x.sold || 0), x.stop].join("|"), aimId = x => ["T", x.sym, x.opened, x.qty + (x.sold || 0), x.hold || 0, Math.round(x.entry)].join("|");
+  const ticked = id => (keep.get("guards") || []).includes(id);
+  function tick(id, on) { const now = (keep.get("guards") || []).filter(i => i !== id); keep.set("guards", (on ? [...now, id] : now).slice(-120)); }
+  const openAims = r => aims(r).filter(a => a.left > 0 && !a.kept);
+  const noStop = r => r.x.stop != null && !ticked(guardId(r.x)), noAims = r => openAims(r).some(a => !a.at) && !ticked(aimId(r.x));
   const left = x => (x.hold ? x.hold - x.days : null);
 
   // Where the price stands between the stop-loss and the next target.
   function band({ x, q }) {
     if (x.stop == null || !x.targets?.length) return h("span", { class: "band none" });
-    const lo = x.stop, next = x.targets.find(t => t > Math.max(q.price, x.stop)) ?? x.targets.at(-1), hi = Math.max(next, q.price, lo * 1.001), at = v => Math.min(Math.max((v - lo) / (hi - lo), 0), 1) * 100;
+    const lo = x.stop, next = aims({ x, q }).find(a => !a.at && !a.booked && a.price > Math.max(q.price, x.stop))?.price ?? x.targets.find(t => t > Math.max(q.price, x.stop)) ?? x.targets.at(-1), hi = Math.max(next, q.price, lo * 1.001), at = v => Math.min(Math.max((v - lo) / (hi - lo), 0), 1) * 100;
     const paid = h("i", { class: "paid" }), now = h("i", { class: "at " + (q.price < x.entry ? "down" : "up") }), fill = h("i", { class: "fill " + (q.price < x.entry ? "down" : "up") }), a = at(x.entry), b = at(q.price);
     paid.style.left = a + "%"; now.style.left = b + "%"; fill.style.left = Math.min(a, b) + "%"; fill.style.width = Math.abs(a - b) + "%";
     return h("span", { class: "band", role: "img", "aria-label": `Price ${price(q.price)}, between the stop-loss at ${price(lo)} and the next target at ${price(next)}` }, h("small", {}, price(lo)), h("span", { class: "line" }, fill, paid, now), h("small", {}, price(next)));
   }
   function flag(r) {
-    const { x, hit, sell } = r, d = left(x);
+    const { x, hit, sell } = r, d = left(x), c = crossed(r), done = (x.sold || 0) > 0 && aims(r).filter(a => a.booked).length;
     return x.pending ? h("em", { class: "flag busy" }, "Saving") : hit || x.reached ? h("em", { class: "flag bad" }, "Stop reached") : sell ? h("em", { class: "flag bad" }, "Sell") : x.waiting ? h("em", { class: "flag" }, "Selling")
-      : d != null && d <= 1 ? h("em", { class: "flag bad" }, "Last day") : null;
+      : d != null && d <= 1 ? h("em", { class: "flag bad" }, "Last day") : c.length ? h("em", { class: "flag ask" }, `Target ${c.at(-1).n} crossed`) : done ? h("em", { class: "flag ok" }, `${done} of ${aims(r).filter(a => a.part > 0).length} booked`) : null;
   }
   function row(r) {
     const { x, q, gain, money } = r;
@@ -103,38 +140,47 @@ export function folio(kit) {
     const hi = has && Math.max(x.targets.at(-1), q.price * 1.05), lo = has && Math.min(x.stop, q.price * 0.97);
     const words = hit ? `The stop at ${price(x.stop)} was reached. Check in ${BROKER} that your stop-loss order sold it. If not, sell now.` : x.sell || !/^hold/i.test(x.say) ? plain(x.say).replace(/^SELL/, "Sell") : "Hold. No reason to sell yet.";
     const dlg = dialog(x.sym, h("header", { class: "pos" }, h("p", {}, h("b", {}, price(q.price)), r.move != null && change(r.move, 2), h("small", {}, q.day ? (q.today ? `today, ${when(st.market.made)}` : `close, ${dayName(q.day)}`) : "last scan")), h("p", {}, h("b", { class: tone(money) }, rs(money, true)), h("small", { class: tone(money) }, `${pct(gain, 2)} in all`))),
+      askBox(r, () => dlg.close()),
       h("p", { class: "state " + (sell ? "act" : "") }, x.pending ? "Saving this now. You can carry on." : words),
       liveLink(x.sym),
       facts([["Shares", x.qty], ["Paid each", price(x.entry)], ["Invested", rs(r.put)], ["Worth now", rs(r.worth)], [!q.day || q.day === india().day ? "Today" : dayName(q.day), rs(r.today, true)], ["Bought", dayName(x.opened), d != null ? (d > 0 ? `${x.plan} plan, ${d} trading ${d === 1 ? "day" : "days"} left` : `${x.plan} plan is over`) : "sells when it weakens"],
         x.borrowed > 0 && ["Borrowed", rs(x.borrowed), `costs ₹${(x.borrowed * k.loan).toFixed(2)} a day`]]),
       x.raised && h("p", { class: "note" }, `Your stop-loss has moved up to ${price(x.stop)}. Update the order in ${BROKER} too.`),
-      x.stop != null && kit.wantsGuard() && guardBox(x),
+      kit.planLink(x), aimList(r), x.stop != null && kit.wantsGuard() && orderBox(r),
       steps, has && whatIf(steps, lo, hi, Math.min(Math.max(q.price, lo), hi), v => x.qty * (v - x.entry) - x.costs - charge(k, "SELL", x.qty * v) - (x.borrowed > 0 ? k.pledge * (1 + k.gst) : 0)),
       more("hold-" + x.sym, "Chart", () => chartBox(x.sym, orderLines(x.entry, "Paid", x.stop, x.targets || [])), true),
       h("div", { class: "row stick" }, kit.sellButton(x, sell), kit.moreButton(x)), kit.fixLink(x));
     dlg.classList.add("tall");
     return dlg;
   }
-  // One reminder for every stop-loss order that hasn't been ticked off yet.
+  // One reminder for every sell order that hasn't been ticked off: stop-loss orders and profit orders.
+  const DDPI = () => h("p", { class: "soft" }, `A GTT sell only goes through if DDPI is active on your ${BROKER === "Angel One" ? "Angel One" : "broker"} account. Without it, you must approve it with your T-PIN every day.`);
   function unguarded(rows) {
-    const open = kit.wantsGuard() ? rows.filter(r => r.x.stop != null && !r.sell && !r.x.waiting && !guarded(r.x)) : [];
+    const mine = kit.wantsGuard() ? rows.filter(r => r.x.stop != null && !r.sell && !r.x.waiting) : [], stops = mine.filter(noStop), goals = mine.filter(noAims), open = mine.filter(r => stops.includes(r) || goals.includes(r));
     if (!open.length) return null;
     return h("button", { type: "button", class: "remind", onclick: () => {
-      const d = dialog("Stop-loss orders to place", h("p", { class: "soft" }, `Place these in ${BROKER} (GTT, delivery), then tick them off. They sell for you if a price falls, even when you aren't looking.`), open.map(r => guardBox(r.x, r.x.sym)), h("div", { class: "row stick" }, button("Done", () => d.close(), "main")));
+      const d = dialog("Sell orders to place", h("p", {}, `Place these in ${BROKER}, then tick them off here. They sell for you, even when you aren't looking.`), how(), DDPI(), open.map(r => orderBox(r, r.x.sym)), kit.alerts(), h("div", { class: "row stick" }, button("Done", () => d.close(), "main")));
       d.classList.add("tall");
-    } }, h("span", {}, h("b", {}, open.length === 1 ? `Stop-loss order for ${open[0].x.sym}` : `Stop-loss orders for ${open.length} shares`), h("small", {}, `Placed in ${BROKER}? Tick them off here.`)));
+    } }, h("span", {}, h("b", {}, open.length === 1 ? `Are the sell orders for ${open[0].x.sym} set?` : `Are the sell orders for ${open.length} shares set?`), h("small", {}, "Not ticked yet: " + [stops.length && `${stops.length} stop-loss`, goals.length && `${goals.length} profit booking`].filter(Boolean).join(", "))));
   }
-  function guardBox(x, title) {
-    const box = h("input", { type: "checkbox", checked: guarded(x), onchange: () => { guard(x, box.checked); draw(); } });
-    return h("div", { class: "guard" }, h("h3", {}, title || `Stop-loss order in ${BROKER}`), gtt(x), h("label", { class: "tickbox" }, box, h("span", {}, "I've placed this order")));
+  const how = () => h("p", { class: "soft" }, "Use one GTT sell order for each row, delivery, with both the target and the stop-loss (OCO). When one side sells, the other cancels itself. First cancel any older stop-loss order for that share, or the orders add up to more shares than you hold.");
+  // The orders for one share: a row for each part, each with its target and the same stop-loss.
+  function orderBox(r, title) {
+    const { x } = r, open = openAims(r), rest = x.qty - open.reduce((t, a) => t + a.left, 0), rows = [...open.map(a => [a.left, a.price]), ...(rest > 0 ? [[rest, null]] : [])];
+    const box = (id, text) => { const e = h("input", { type: "checkbox", checked: ticked(id), onchange: () => { tick(id, e.checked); draw(); } }); return h("label", { class: "tickbox" }, e, h("span", {}, text)); };
+    return h("div", { class: "guard" }, h("h3", {}, title || `Sell orders in ${BROKER}`),
+      h("table", { class: "gtt" }, h("thead", {}, h("tr", {}, ["Shares", "Target", "Stop trigger", "Limit"].map(t => h("th", { scope: "col" }, t)))),
+        h("tbody", {}, rows.map(([n, t]) => h("tr", {}, h("td", {}, n), h("td", {}, t ? price(t) : "none", t && h("small", {}, rs(net(x, n, t), true))), h("td", {}, price(x.stop)), h("td", {}, price(x.stop * 0.97)))))),
+      open.length > 0 && h("p", { class: "soft" }, "The small amount is the profit after charges at that target."),
+      box(guardId(x), "The stop-loss is set"), open.some(a => !a.at) && box(aimId(x), "The profit targets are set"),
+      open.length > 0 && h("p", { class: "center" }, h("button", { type: "button", class: "link", onclick: e => { document.querySelectorAll("dialog").forEach(d => d.contains(e.target) && d.close()); kit.keepOn(x, 0); } }, "No profit orders, let it run")));
   }
-  const gtt = x => h("dl", { class: "gtt" }, h("div", {}, h("dt", {}, "Sell, trigger"), h("dd", {}, price(x.stop))), h("div", {}, h("dt", {}, "Limit"), h("dd", {}, price(x.stop * 0.97))), h("div", {}, h("dt", {}, "Shares"), h("dd", {}, x.qty)));
-
   // After recording: it's in the portfolio already, and this is the one thing left to do.
   function saved(sym, more_) {
     const x = st.desk.holds.find(y => y.sym === sym);
-    const d = dialog(more_ ? `${sym} updated` : `${sym} is in your portfolio`, x?.stop != null ? [h("p", {}, more_ ? `Now change the stop-loss order in ${BROKER} (GTT) to:` : `Now place a stop-loss order in ${BROKER} (GTT), so a fall is limited even when you aren't looking:`), guardBox(x)] : h("p", {}, "The stop-loss price appears here in a few seconds."),
-      h("div", { class: "row" }, button("See portfolio", () => { d.close(); show("holds"); }), button("Done", () => d.close(), "main")));
+    const d = dialog(more_ ? `${sym} updated` : `${sym} is in your portfolio`, x?.stop != null ? [h("p", {}, more_ ? `Now change the sell orders in ${BROKER} to these:` : `Now place these sell orders in ${BROKER}. They limit a fall and book your profit, even when you aren't looking.`), how(), orderBox(holdNow(x), "Sell orders to place"), DDPI()] : h("p", {}, "The stop-loss price appears here in a few seconds."),
+      h("div", { class: "row stick" }, button("See portfolio", () => { d.close(); show("holds"); }), button("Done", () => d.close(), "main")));
+    d.classList.add("tall");
     return d;
   }
 
@@ -170,7 +216,8 @@ export function folio(kit) {
   }
 
   // What needs doing, above the tabs, on every one of them.
-  const todo = rows => { const must = rows.filter(r => r.sell && !r.x.waiting); return must.length > 0 && h("ul", { class: "todo" }, must.map(r => h("li", {}, h("button", { type: "button", class: "act", onclick: () => sheet(r.x.sym) }, h("b", {}, r.x.sym), " ", r.hit ? `reached its stop at ${price(r.x.stop)}. Check in ${BROKER} that it sold.` : plain(r.x.say).replace(/^SELL/, "Sell").replace(/\.?$/, "."))))); };
+  const todo = rows => { const must = rows.filter(r => r.sell && !r.x.waiting), goals = rows.filter(r => crossed(r).length); return must.length + goals.length > 0 && h("ul", { class: "todo" }, must.map(r => h("li", {}, h("button", { type: "button", class: "act", onclick: () => sheet(r.x.sym) }, h("b", {}, r.x.sym), " ", r.hit ? `reached its stop at ${price(r.x.stop)}. Check in ${BROKER} that it sold.` : plain(r.x.say).replace(/^SELL/, "Sell").replace(/\.?$/, ".")))),
+    goals.map(r => h("li", {}, h("button", { type: "button", class: "goal", onclick: () => askSheet(r.x.sym) }, h("b", {}, r.x.sym), ` crossed ${whichOnes(crossed(r))}. Did you book profit?`)))); };
 
-  return { holdNow, all, split, moneyBar, top, screen, show, holdings, sheet, saved, orders, funds, results, todo, bar, GUEST };
+  return { crossed, aims, holdNow, all, split, moneyBar, top, screen, show, holdings, sheet, saved, orders, funds, results, todo, bar, GUEST };
 }

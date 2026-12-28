@@ -1,12 +1,14 @@
 // What you record shows at once. It is sent in the background and ticked off when your record has it.
 // Each item carries a ticket, and the engine acts on a ticket only once, so sending it again is always safe.
-import { charge, india } from "./money.js?v=2612281119";
+import { charge, india } from "./money.js?v=2612281316";
 
 const PLAN = { btst: " btst", week: " 1 week", short: " 10-15 days", long: " 15-30 days", rule: "" };
 export const words = a =>
   a.do === "find" ? `find${a.add > 0 ? " add " + a.add : ""} ${a.risk.replace("_", " ")}${a.pay === "later" ? " pay later" : ""}${PLAN[a.hold] || ""}`
   : a.do === "add" ? (a.amount > 0 ? `add ${a.amount}` : `take out ${-a.amount}`)
   : a.do === "bought" ? `bought ${a.sym} ${a.qty} ${a.price}${a.times ? ` pay later ${a.times}x` : ""}${PLAN[a.hold] || ""}`
+  : a.do === "keep" ? `keep ${a.sym} ${a.target || "all"}`
+  : a.do === "plan" ? `plan ${a.sym}${PLAN[a.hold] || " until it weakens"}`
   : a.do === "sold" || a.do === "fix" ? `${a.do} ${a.sym} ${a.qty} ${a.price}` : `${a.do} ${a.sym}`;
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -27,12 +29,18 @@ export function apply(d, a, at = Date.now()) {
     }
     const stop = a.stop ? r2(Math.min(a.stop, a.price * 0.97)) : null;
     return { ...d, money, holds: [...d.holds, { sym: a.sym, qty: a.qty, entry: a.price, price: a.price, stop, say: "Hold", sell: false, opened: day, days: 0, raised: false, borrowed: lent, costs: fee, hold: kind?.days || 0, plan: kind?.days ? kind.label : "",
-      targets: stop ? (kind?.reach || [0.5, 1, 2]).map(m => r2(a.price + m * (a.price - stop))) : [], pending: true }] };
+      targets: stop ? (kind?.reach || [0.5, 1, 2]).map(m => r2(a.price + m * (a.price - stop))) : [], since: new Date(at + 5.5 * 3600e3).toISOString().slice(0, 19) + "+05:30", sold: 0, kept: [], pending: true }] };
   }
   if (!old) return d;
+  const change = more => ({ ...d, holds: d.holds.map(h => (h === old ? { ...h, ...more } : h)) });
+  if (a.do === "keep") return change({ kept: [1, 2, 3].filter(n => (old.kept || []).includes(n) || n <= (a.target || 3)) });
+  if (a.do === "plan") {
+    const K = d.kinds || {}, was = Object.values(K).find(x => x.days && x.days === old.hold) || K.rule, now = K[a.hold], risk = was && old.targets?.length ? (old.targets[0] - old.entry) / was.reach[0] : 0;
+    return now && risk ? change({ hold: now.days, plan: now.days ? now.label : "", kept: [], targets: now.reach.map(m => r2(old.entry + m * risk)) }) : d;
+  }
   if (a.do === "sold") {
     const n = Math.min(a.qty, old.qty), part = n / old.qty, fee = charge(k, "SELL", n * a.price) + (old.borrowed > 0 ? k.pledge * (1 + k.gst) : 0), lent = old.borrowed * part;
-    const pnl = r2(n * (a.price - old.entry) - old.costs * part - fee), left = { ...old, qty: old.qty - n, costs: old.costs * (1 - part), borrowed: old.borrowed - lent, pending: true };
+    const pnl = r2(n * (a.price - old.entry) - old.costs * part - fee), left = { ...old, qty: old.qty - n, sold: (old.sold || 0) + n, costs: old.costs * (1 - part), borrowed: old.borrowed - lent, pending: true };
     return { ...d, money: moved(d, n * a.price - fee - lent, { borrowed: (d.money.borrowed || 0) - lent }), holds: n === old.qty ? rest : d.holds.map(h => (h === old ? left : h)),
       closed: [...d.closed, { sym: a.sym, qty: n, entry: old.entry, exit: a.price, pnl, opened: old.opened, closed: day }] };
   }
