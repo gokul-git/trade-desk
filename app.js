@@ -1,8 +1,8 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612281041";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281041";
-import { Outbox, compose, words } from "./outbox.js?v=2612281041";
-import { folio } from "./folio.js?v=2612281041";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281041";
+import { Github, REPO, Trouble } from "./github.js?v=2612281056";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281056";
+import { Outbox, compose, words } from "./outbox.js?v=2612281056";
+import { folio } from "./folio.js?v=2612281056";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281056";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
@@ -50,12 +50,17 @@ function more(id, title, make, first = false) {
 }
 
 // ---- data ----------------------------------------------------------------------------------
+// Today's move of a share the price file doesn't have yet, from its chart.
+function moveOf(sym, now) {
+  const ch = st.desk?.charts?.[sym], before = ch && ch.c.at(ch.d.at(-1) === st.desk.made?.slice(0, 10) ? -2 : -1);
+  return before && st.desk.made.slice(0, 10) === india().day ? now / before - 1 : null;
+}
 // The newest price known for a share: the market file, or the last scan if that is newer.
 function live(sym, fallback) {
   const q = st.market?.quotes?.[sym];
   const newer = q && q.price && (!st.desk?.made || fallback?.price == null || st.market.made > st.desk.made);
   if (newer) return q;
-  if (fallback?.price != null) return { ...(q || {}), price: fallback.price };
+  if (fallback?.price != null) return { change: moveOf(sym, fallback.price), ...(q || {}), price: fallback.price };
   const c = st.desk?.charts?.[sym]?.c?.at(-1);
   return q?.price ? q : { price: c ?? null, change: null, today: false };
 }
@@ -433,11 +438,11 @@ function found() {
       !G && d.live && !old && inHours(india()) && mins >= 20 && h("p", { class: "note" }, `This scan is ${mins} minutes old. Tap Find trades again for fresh levels.`),
       old && h("p", { class: "note" }, G ? "This list has expired. The next one arrives around 10 pm on trading days." : "This list has expired. Find trades again before you buy."), d.notes.map(t => h("p", { class: "note" }, plain(t))),
       taken.length > 0 && h("p", { class: "taken" }, `In your portfolio now: ${taken.map(c => c.sym).join(", ")}. `, h("button", { type: "button", class: "link", onclick: () => F.show("holds") }, "See holdings")),
-      !n && !taken.length && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : ready.length ? "Some shares qualify, but you have no room or balance for them. They're below." : big.length ? "One or more shares passed, but each risks more than your usual limit. They're below, and it's your call." : passed.length ? "Some shares passed the checks, but none suits your money and risk right now. The reasons are below." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
+      !n && !taken.length && h("p", {}, d.market.regime < 1 ? "The market is weak, so it isn't buying. Cash is a position too." : ready.length ? `Some shares qualify, but ${short()}. They're below.` : big.length ? "One or more shares passed, but each risks more than your usual limit. They're below, and it's your call." : passed.length ? "Some shares passed the checks, but none suits your money and risk right now. The reasons are below." : "No share passes every check. Waiting is part of the rule. Look again tomorrow."),
       n > 0 && st.form.pay === "later" && h("p", { class: "note" }, "Pay later doesn't raise the safe quantity, because the stop decides what you can lose. In tests, borrowing to buy 4 times as much took the worst typical fall from 25% to 77%."),
       picks.map(c => pickCard(c))),
     big.length > 0 && h("section", { class: "bigger" }, h("h2", {}, "Passed, but bigger than your usual risk"), h("p", { class: "soft" }, "Even one share could lose more than your limit for one trade. The engine won't pick these for you. It's your call."), big.map(c => pickCard(c, "big"))),
-    ready.length > 0 && h("section", { class: "bigger" }, h("h2", {}, "Also qualify, but you have no room"), h("p", { class: "soft" }, "These passed every check. Your balance or the number of shares you may hold is used up, so there's no quantity for them."), ready.map(c => pickCard(c, "ready"))),
+    ready.length > 0 && h("section", { class: "bigger" }, h("h2", {}, `Also qualify, but ${short()}`), h("p", { class: "soft" }, `These passed every check. ${short() === "your portfolio is full" ? "Sell a share or add money, then scan again to get a quantity." : "Add money or sell a share, then scan again to get a quantity."}`), ready.map(c => pickCard(c, "ready"))),
     passed.length > 0 && h("section", { class: "unfit" }, h("h2", {}, ready.length ? "More that passed" : "Passed the checks, but not for you now"),
       passed.filter(p => p[2]).map(([x, why, more_]) => h("article", { class: "slip" },
         h("header", {}, h("h3", {}, x), h("div", { class: "now" }, h("b", {}, price(more_.price)), h("small", { class: "closed" }, `close, ${dayName(d.signals)}`))),
@@ -458,9 +463,11 @@ function nearList() {
 }
 
 const sentence = t => plain(t).replace(/^./, c => c.toUpperCase()).replace(/\.?$/, ".");
+// Why a share that qualifies isn't offered: too many shares already, or too little money.
+const short = () => { const d = st.desk, r = d.levels?.[d.risk.name]; return r && d.holds.length >= fitRisk(r, F.split().total).most ? "your portfolio is full" : "your balance is too low"; };
 const verdict = (c, now, kind) => {
   const open = inHours(india()), oldList = listIsOld(st.desk.made);
-  const word = oldList ? "Old list" : now > c.limit ? "Above your limit. Don't chase it" : now <= c.stop ? "Fell through the stop. Skip it" : kind === "ready" ? "Qualifies, but you have no room" : open ? (kind ? "In its buying range. Your call" : "Buy now") : "Buy when the market opens";
+  const word = oldList ? "Old list" : now > c.limit ? "Above your limit. Don't chase it" : now <= c.stop ? "Fell through the stop. Skip it" : kind === "ready" ? `Qualifies, but ${short()}` : open ? (kind ? "In its buying range. Your call" : "Buy now") : "Buy when the market opens";
   return { word: (G && !kind && G.word(c, { oldList, open })) || word, good: !kind && !oldList && now <= c.limit && now > c.stop };
 };
 // One share on the list: what matters for the decision. Everything else opens in a sheet.
@@ -702,7 +709,7 @@ function start() {
   setInterval(tick, 1000);
   if (GUEST) {
     const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, live, buySheet, sellSheet, plotWidth, failed, theme, moneySheet, F };
-    import("./guest.js?v=2612281041").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    import("./guest.js?v=2612281056").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {

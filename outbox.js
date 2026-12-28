@@ -1,6 +1,6 @@
 // What you record shows at once. It is sent in the background and ticked off when your record has it.
 // Each item carries a ticket, and the engine acts on a ticket only once, so sending it again is always safe.
-import { charge, india } from "./money.js?v=2612281041";
+import { charge, india } from "./money.js?v=2612281056";
 
 const PLAN = { btst: " btst", week: " 1 week", short: " 10-15 days", long: " 15-30 days", rule: "" };
 export const words = a =>
