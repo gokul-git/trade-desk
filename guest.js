@@ -1,15 +1,15 @@
 // The desk of someone who was invited. Everything they record stays in their own private record.
-import { CLOUD } from "./config.js?v=2612281056";
-import { Cloud } from "./cloud.js?v=2612281056";
-import * as book from "./book.js?v=2612281056";
-import { Trouble } from "./github.js?v=2612281056";
-import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612281056";
-import { h, change } from "./draw.js?v=2612281056";
+import { CLOUD } from "./config.js?v=2612281119";
+import { Cloud } from "./cloud.js?v=2612281119";
+import * as book from "./book.js?v=2612281119";
+import { Trouble } from "./github.js?v=2612281119";
+import { rs, price, pct, charge, india, inHours, dayName, when, listIsOld, readAmount } from "./money.js?v=2612281119";
+import { h, change } from "./draw.js?v=2612281119";
 
 const EMAIL = /^[^\s@/]+@[^\s@/]+\.[^\s@/]{2,}$/;
 
 export function guest(kit) {
-  const { st, keep, draw, go, button, choice, dialog, tell, say, number, buySheet, sellSheet, F } = kit;
+  const { st, keep, draw, go, button, choice, dialog, tell, say, number, buySheet, sellSheet, F, side, ownKey } = kit;
   const me = { cloud: null, list: null, prices: {}, data: null, time: null, phase: "loading", trouble: "", busy: false, news: null };
   const acct = () => me.data[me.data.mode], practice = () => me.data.mode === "practice", costs = () => me.list.brokers[me.data.broker] || me.list.brokers.angelone;
   const close = s => { const c = me.prices[s]; return c ? { price: c.c.at(-1), prev: c.c.at(-2), day: c.d.at(-1), high: c.h.at(-1), low: c.l.at(-1) } : null; };
@@ -37,11 +37,17 @@ export function guest(kit) {
     try {
       const [list, rec] = await Promise.all([me.cloud.get("shared/list"), me.cloud.get(mine())]);
       if (!list) { me.phase = "nolist"; return; }
+      if (ownKey() && !keep.get("side")) {                    // your own trades are on your own desk: open that side the first time
+        const who = await isOwner();
+        if (who) return side("own");
+        if (who === false) keep.set("side", "practice");
+      }
       if (list.value.version !== 1) throw new Trouble("other", "The engine sent something this page doesn't understand. Reload the page.");
       me.list = list.value;
       if (!rec) { me.phase = "agree"; return; }
       me.data = rec.value; me.time = rec.time;
       const before = JSON.stringify(me.data);
+      if (keep.get("want")) { me.data.mode = keep.get("want"); keep.set("want", null); }
       await fetchPrices();
       settle();
       const today = india().day, v = me.data.visits;
@@ -55,7 +61,10 @@ export function guest(kit) {
       else if (st.desk) { me.busy = false; if (!quiet) kit.failed(e); return; }
       else { if (!(e instanceof Trouble)) console.error(e); me.phase = "stuck"; me.trouble = e instanceof Trouble ? e.message : "Something went wrong. Try again."; }
     } finally { me.busy = false; draw(); }
+    if (me.phase === "in" && keep.get("open")) { keep.set("open", null); settings(); }
   }
+  // Only the owner may read the guest list, so this answers "is this the owner?". No answer means the line dropped.
+  const isOwner = () => me.cloud.list("invites").then(() => true, e => (e.kind === "denied" ? false : null));
   const accounts = () => [me.data.practice, me.data.real].filter(Boolean);
   async function fetchPrices(extra = []) {
     const want = new Set([...accounts().flatMap(a => [...a.holds, ...a.orders].map(x => x.sym)), ...me.data.watch, ...me.list.good.map(c => c.sym), ...me.list.cautions.map(c => c.sym), ...extra]);
@@ -175,7 +184,19 @@ export function guest(kit) {
   const cancel = o => change_(() => { acct().orders = acct().orders.filter(x => x.id !== o.id); }).then(ok => ok && say(`Order for ${o.sym} cancelled.`));
 
   // ---- pieces the shared screens ask for ----
-  const which = () => choice("mode", [["practice", "Practice money"], ["real", "Real trades"]], me.data.mode, v => (v === "real" && !me.data.real ? (draw(), goReal()) : swap(v)), "Account", true);
+  const which = () => choice("mode", [["practice", "Practice money"], ["real", "Real trades"]], me.data.mode, v => (v === "real" ? toReal() : swap(v)), "Account", true);
+  async function toReal() {
+    if (ownKey() || !me.data.real) {
+      draw();
+      if (await isOwner()) {
+        if (ownKey()) return side("own");
+        const d = dialog("Your real trades", h("p", {}, "You record these on your own desk. This browser needs your key for it once. Open your own desk, paste the key there, then come back to this page."),
+          h("div", { class: "row" }, button("Not now", () => d.close()), h("a", { class: "btn main", href: "../" }, "Open my own desk")));
+        return;
+      }
+    }
+    return me.data.real ? swap("real") : goReal();
+  }
   async function swap(v) { if (await change_(() => { me.data.mode = v; })) { st.qty = {}; st.form.add = ""; draw(); } }
   function goReal() {
     const amount = number("Total money for shares", "", { inputmode: "numeric", placeholder: "50,000" }), ok = h("input", { type: "checkbox", id: "sure" }), bad = h("p", { class: "bad", role: "alert" }), o = me.list.odds.recent;
@@ -227,7 +248,7 @@ export function guest(kit) {
   // ---- before the desk opens ----
   function door() {
     const page = (...x) => h("main", { class: "lock" }, h("h1", {}, "Trade desk"), x), bad = me.trouble && h("p", { class: "bad", role: "alert" }, me.trouble), who = me.cloud?.user?.email;
-    const out = button("Use another account", async () => { await me.cloud.signOut(); me.phase = "out"; me.trouble = ""; draw(); });
+    const out = button("Use another account", async () => { keep.set("side", null); await me.cloud.signOut(); me.phase = "out"; me.trouble = ""; draw(); });
     if (me.phase === "loading") return h("p", { class: "boot" }, "Opening your desk…");
     if (me.phase === "setup") return page(h("p", {}, "Sign-in for friends and family isn't switched on yet."), h("p", { class: "soft" }, "Is this your site? ", h("a", { href: "../setup/" }, "Finish the setup"), " or ", h("a", { href: "../" }, "open your own desk"), "."));
     if (me.phase === "denied") return page(h("p", {}, "You're signed in, but this email hasn't been invited yet:"), h("p", { class: "code" }, who), h("p", {}, "Send it to the person who shared this page. Once they've added it, try again."), h("div", { class: "row" }, button("Try again", () => { me.phase = "loading"; draw(); load(); }, "main"), out));
@@ -261,7 +282,7 @@ export function guest(kit) {
     const d = dialog("Settings", choice("theme", [["auto", "Same as phone"], ["light", "Light"], ["dark", "Dark"]], k, v => { keep.set("theme", v); kit.theme(v); }, "Colours"),
       choice("broker", [["angelone", "Angel One"], ["zerodha", "Zerodha"]], me.data.broker, v => change_(() => { me.data.broker = v; }), "Charges like"), h("p", { class: "soft" }, "Used to work out charges. Pick the closer one if you use another broker."), people,
       h("p", {}, "Signed in as ", h("b", {}, me.cloud.user.email), "."),
-      h("div", { class: "row" }, button("Sign out", async () => { d.close(); await me.cloud.signOut(); st.desk = null; me.phase = "out"; me.prices = {}; draw(); }), button(`Restart ${practice() ? "practice" : "real"} account`, () => { d.close(); restart(); }), button("Delete everything I saved", () => { d.close(); wipe(); })),
+      h("div", { class: "row" }, button("Sign out", async () => { d.close(); keep.set("side", null); await me.cloud.signOut(); st.desk = null; me.phase = "out"; me.prices = {}; draw(); }), button(`Restart ${practice() ? "practice" : "real"} account`, () => { d.close(); restart(); }), button("Delete everything I saved", () => { d.close(); wipe(); })),
       h("div", { class: "row" }, button("Done", () => d.close(), "main")));
     me.cloud.list("invites").then(l => people.replaceChildren(guests(l))).catch(() => {});      // only the owner is allowed to read this
   }

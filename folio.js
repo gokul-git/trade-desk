@@ -1,7 +1,7 @@
 // Your portfolio, the way a trading app shows it: Holdings, Orders, Funds and Results.
-import { rs, price, pct, charge, india, dayName, when } from "./money.js?v=2612281056";
-import { stats } from "./book.js?v=2612281056";
-import { h, change, ladder, whatIf, compare } from "./draw.js?v=2612281056";
+import { rs, price, pct, charge, india, dayName, when } from "./money.js?v=2612281119";
+import { stats } from "./book.js?v=2612281119";
+import { h, change, ladder, whatIf, compare } from "./draw.js?v=2612281119";
 
 export function folio(kit) {
   const { st, keep, draw, button, facts, more, dialog, plain, live, plotWidth, chartBox, orderLines, liveLink, BROKER, GUEST } = kit;

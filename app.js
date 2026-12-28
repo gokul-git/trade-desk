@@ -1,13 +1,16 @@
-import { Github, REPO, Trouble } from "./github.js?v=2612281056";
-import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281056";
-import { Outbox, compose, words } from "./outbox.js?v=2612281056";
-import { folio } from "./folio.js?v=2612281056";
-import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281056";
+import { Github, REPO, Trouble } from "./github.js?v=2612281119";
+import { rs, price, pct, lossAtStop, charge, loan, validTimes, fitRisk, readAmount, india, inHours, dayName, when, listIsOld } from "./money.js?v=2612281119";
+import { Outbox, compose, words } from "./outbox.js?v=2612281119";
+import { folio } from "./folio.js?v=2612281119";
+import { h, s, change, ladder, whatIf, dayRange, dial, candles, dayLine, tiles, share2 } from "./draw.js?v=2612281119";
 
 const app = document.getElementById("app");
 const RISKS = [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["very_high", "Very high"]];
 const PAYS = [["full", "Full payment"], ["later", "Pay later"], ["intraday", "Intraday"]];
-const GUEST = document.body.dataset.mode === "guest";       // the page for people you invite: same screens, their own record
+const JOIN = document.body.dataset.mode === "guest";        // the page for people you invite: same screens, their own record
+const peek = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const OWN = JOIN && peek("guest.side") === "own" && !!peek("desk.key");      // the owner signed in there, and this browser has the key: show their own desk
+const GUEST = JOIN && !OWN;
 const TABS = [["trades", "Portfolio"], ["find", "Find trades"], ["market", "Market"], ["watch", "Watchlist"]];
 const HOME = TABS[0][0], BROKER = GUEST ? "your broker app" : "Angel One", STORE = GUEST ? "guest." : "desk.";
 let G = null;
@@ -418,7 +421,7 @@ function findView() {
   form.addEventListener("change", name);
   if (f.pay === "intraday") return [h("section", {}, form), intraday()];
   if (busy) return [h("section", {}, form), h("section", { class: "scan", role: "status" }, h("div", { class: "beam", "aria-hidden": "true" }, Array.from({ length: 17 }, () => h("i", {}))), h("p", {}, G ? `Fitting the engine's scan of ${scanned(d)} NSE shares to your money and risk.` : inHours(india()) ? `Reading ${scanned(d)} NSE shares at this minute's prices, then redoing the charts, indicators and levels.` : `Reading ${scanned(d)} NSE shares, then checking charts and company numbers.`), !G && h("p", { class: "soft" }, "You can use the other screens meanwhile."))];
-  return [h("section", {}, G && G.which(), form), ...found()];
+  return [h("section", {}, G ? G.which() : ownSwitch(), form), ...found()];
 }
 
 function intraday() {
@@ -547,13 +550,14 @@ function myOrders() {
     act: x.state === "failed" && [button("Discard", () => outbox.drop(x.ticket)), button("Try again", () => outbox.again(x.ticket), "main")] }; });
   return [...sent, ...mine].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
+const ownSwitch = () => OWN && choice("mode", [["practice", "Practice money"], ["real", "Real trades"]], "real", v => v === "practice" && side("practice"), "Account", true);
 function tradesView() {
   if (G) return G.view();
   const d = st.desk, now = F.all(), x = F.split(), m = st.market, paid = d.money.paid_in ?? x.total - now.reduce((a, r) => a + r.money, 0) - d.closed.reduce((a, t) => a + t.pnl, 0), H = d.history || [];
   const line = H.length > 1 ? H.map(([day, equity, nav, ix]) => ({ d: day, total: equity, you: nav / H[0][2] * 100, nifty: ix / H[0][3] * 100 })) : null, bad = outbox.failed.length;
   const record = button("Record a purchase", () => buySheet(null), "small");
   return F.screen({
-    top: [F.top({ lead: m?.indices?.length > 0 && h("button", { type: "button", class: "tape", onclick: () => go("market"), "aria-label": "Open the market screen" }, m.indices.slice(0, 3).map(i => h("span", {}, i.name, " ", change(i.change)))),
+    top: [F.top({ lead: OWN ? ownSwitch() : m?.indices?.length > 0 && h("button", { type: "button", class: "tape", onclick: () => go("market"), "aria-label": "Open the market screen" }, m.indices.slice(0, 3).map(i => h("span", {}, i.name, " ", change(i.change)))),
       value: x.total, today: now.reduce((a, r) => a + r.today, 0), day: now.length > 0 && (m?.today ? "Today" : "Last session"), result: x.total - paid, base: "Overall", basis: paid }), F.todo(now),
       bad > 0 && h("div", { class: "note strong alert", role: "alert" }, h("p", {}, `${bad} ${bad === 1 ? "entry wasn't" : "entries weren't"} saved.`), button("Open Orders", () => F.show("orders"), "small"))],
     counts: { holds: d.holds.length, orders: outbox.open.length + bad }, alarm: bad ? "orders" : "",
@@ -618,21 +622,43 @@ function lockView() {
       h("li", {}, "Under Permissions, check that Contents says Read-only and Actions says Read and write. Tap ", h("b", {}, "Generate token"), " and copy the key."),
       h("li", {}, "Come back and paste it here.")),
     h("form", { onsubmit: open }, h("label", { class: "field", for: "key" }, h("span", {}, "Your key"), input), bad, go1),
-    h("p", { class: "soft" }, "Were you invited? ", h("a", { href: "join/" }, "Sign in with Google instead"), "."),
+    h("p", { class: "soft" }, "Were you invited? ", h("a", { href: JOIN ? "./" : "join/" }, "Sign in with Google instead"), "."),
     h("p", { class: "soft" }, "The key stays in this browser and is sent only to GitHub. It can read your trade desk and press its buttons. It can't place an order or reach your Angel One account. Don't use it on a shared phone."));
 }
 function theme(v) { v === "auto" ? delete document.documentElement.dataset.theme : document.documentElement.dataset.theme = v; }
 function settings() {
   const d = dialog("Settings", choice("theme", [["auto", "Same as phone"], ["light", "Light"], ["dark", "Dark"]], keep.get("theme") || "auto", v => { keep.set("theme", v); theme(v); }, "Colours"), h("p", {}, "This phone holds a key to your private repository."), facts([["Engine's last scan", when(st.desk.made)], ["Last prices", st.market ? when(st.market.made) : "none yet"]]),
     h("p", { class: "soft" }, "While the market is open, prices refresh when you open this page, every 10 minutes while you keep it open, and when you tap refresh."),
-    h("div", { class: "row" }, h("a", { class: "btn", href: `https://github.com/${REPO}`, target: "_blank", rel: "noopener noreferrer" }, "Open repository"), h("a", { class: "btn", href: "join/" }, "Invite friends and family"), button("Remove key from this phone", () => { d.close(); forget(); })),
+    h("div", { class: "row" }, h("a", { class: "btn", href: `https://github.com/${REPO}`, target: "_blank", rel: "noopener noreferrer" }, "Open repository"), OWN ? button("Invite friends and family", () => side("practice", "settings")) : h("a", { class: "btn", href: "join/" }, "Invite friends and family"), button("Remove key from this phone", () => { d.close(); forget(); })),
     h("div", { class: "row" }, button("Done", () => d.close(), "main")));
 }
 function forget() {
   for (const k of ["key", "last", "wait", "times", "form", "out", "guards", "sort"]) keep.set(k, null);
   outbox.items = [];
   Object.assign(st, { gh: null, scan: null, own: null, known: null, desk: null, market: null, wait: null, trouble: null, times: {}, qty: {}, form: { add: "", risk: "", pay: "full", hold: "rule" }, tab: HOME });
+  if (JOIN) return side(null);
   draw();
+}
+// On the join page the owner has two desks: practice, like everyone else, and their own. Each starts cleanly.
+async function side(v, open = null) {
+  for (let i = 0; i < 20 && outbox.open.some(x => !x.sent); i++) await new Promise(r => setTimeout(r, 250));        // let a purchase leave first
+  for (const [k, x] of [["side", v], ["want", v === "practice" ? "practice" : null], ["open", open]]) try { x ? localStorage.setItem("guest." + k, JSON.stringify(x)) : localStorage.removeItem("guest." + k); } catch { /* private mode */ }
+  location.hash = ""; location.reload();
+}
+
+// An open page would go on showing the version it started with, so it looks for a newer one and changes over when nothing is in progress.
+const BUILD = Number(new URL(import.meta.url).searchParams.get("v")) || 0;
+let newer = 0, looked = 0;
+async function renew() {
+  if (!BUILD || document.visibilityState !== "visible") return;
+  if (Date.now() - looked > 300000) {
+    looked = Date.now();
+    const t = await fetch(location.pathname, { cache: "no-store" }).then(r => (r.ok ? r.text() : "")).catch(() => "");
+    newer = Number(t.match(/app\.js\?v=(\d+)/)?.[1]) || 0;
+  }
+  if (newer <= BUILD || document.querySelector("dialog[open]") || document.activeElement?.matches?.("input[type=text],input[type=email]") || st.wait || st.finding || st.pricing || outbox.open.length) return;
+  try { if (sessionStorage.getItem("tried") === String(newer)) return; sessionStorage.setItem("tried", newer); } catch { return; }              // once for each version, never round in circles
+  location.reload();
 }
 
 // ---- the frame -----------------------------------------------------------------------------
@@ -704,12 +730,13 @@ function start() {
   app.addEventListener("focusout", () => setTimeout(() => { if (later) draw(); }, 150));
   let w = innerWidth;
   addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; draw(); } });
-  document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible" && (st.gh || G) && Date.now() - st.loadedAt > 60000) { if (G) return G.refresh(true); await reload(); freshen(5); } });
-  setInterval(() => { if ((!st.gh && !G) || !st.desk) return; if (!st.pricing && document.activeElement?.closest?.(".top") == null) drawTop(); freshen(10); }, 60000);
+  document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible" && (st.gh || G) && Date.now() - st.loadedAt > 60000) { if (G) await G.refresh(true); else { await reload(); freshen(5); } } renew(); });
+  setInterval(() => { if ((!st.gh && !G) || !st.desk) return; if (!st.pricing && document.activeElement?.closest?.(".top") == null) drawTop(); freshen(10); renew(); }, 60000);
   setInterval(tick, 1000);
+  renew();
   if (GUEST) {
-    const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, live, buySheet, sellSheet, plotWidth, failed, theme, moneySheet, F };
-    import("./guest.js?v=2612281056").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
+    const kit = { st, app, keep, draw, go, button, facts, choice, more, dialog, tell, say, number, symbolBox, plain, live, buySheet, sellSheet, plotWidth, failed, theme, moneySheet, F, side, ownKey: () => !!peek("desk.key") };
+    import("./guest.js?v=2612281119").then(m => { G = m.guest(kit); return G.start(); }).catch(e => { console.error(e); app.replaceChildren(h("p", { class: "boot" }, "This page couldn't start. Check your connection and reload it.")); });
     return;
   }
   if (st.gh) {
